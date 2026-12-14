@@ -1,0 +1,156 @@
+/**
+ * The publishable key (anyone's browser) must not be able to read or write any
+ * public table or call any function (CLAUDE.md §3.2, §10). Tables and functions
+ * are discovered from the catalog, so new ones are covered automatically.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { anonClient, connectDb, randomSuffix } from "../helpers/supabase";
+
+const sql = connectDb();
+const anon = anonClient();
+
+const tableRows = await sql<{ table_name: string }[]>`
+  select table_name
+  from information_schema.tables
+  where table_schema = 'public' and table_type = 'BASE TABLE'
+  order by table_name
+`;
+const tables = tableRows.map((row) => row.table_name);
+
+const columnRows = await sql<{ table_name: string; column_name: string }[]>`
+  select table_name, column_name
+  from information_schema.columns
+  where table_schema = 'public'
+  order by table_name, ordinal_position
+`;
+const firstColumn = new Map<string, string>();
+for (const row of columnRows) {
+  if (!firstColumn.has(row.table_name)) firstColumn.set(row.table_name, row.column_name);
+}
+
+const functionRows = await sql<{ proname: string }[]>`
+  select distinct p.proname
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+  order by p.proname
+`;
+const functions = functionRows.map((row) => row.proname);
+
+async function rowCount(table: string): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`select count(*)::int as n from ${sql.identifier("public", table)}`;
+  return row.n;
+}
+
+afterAll(async () => {
+  await sql.end({ timeout: 5 });
+});
+
+describe("catalog discovery", () => {
+  it("finds the full Phase 1A schema", () => {
+    for (const expected of [
+      "restaurants", "staff_users", "staff_sessions", "tables", "table_sessions", "guest_sessions",
+      "categories", "menu_items", "modifier_groups", "modifier_options", "orders", "order_items",
+      "order_events", "service_calls", "payments", "payment_allocations", "rate_limits", "schema_migrations",
+    ]) {
+      expect(tables).toContain(expected);
+    }
+    expect(functions).toContain("check_rate_limit");
+  });
+});
+
+describe.each(tables)("publishable key vs table %s", (table) => {
+  const column = () => firstColumn.get(table) ?? "id";
+
+  it("cannot select rows", async () => {
+    const { data, error } = await anon.from(table).select("*").limit(5);
+    expect(error !== null || (data ?? []).length === 0).toBe(true);
+  });
+
+  it("cannot insert", async () => {
+    const before = await rowCount(table);
+    const { error } = await anon.from(table).insert({});
+    expect(error).not.toBeNull();
+    expect(await rowCount(table)).toBe(before);
+  });
+
+  it("cannot update", async () => {
+    const col = column();
+    const { data, error } = await anon.from(table).update({ [col]: null }).not(col, "is", null).select();
+    expect(error !== null || (data ?? []).length === 0).toBe(true);
+  });
+
+  it("cannot delete", async () => {
+    const before = await rowCount(table);
+    const col = column();
+    const { data, error } = await anon.from(table).delete().not(col, "is", null).select();
+    expect(error !== null || (data ?? []).length === 0).toBe(true);
+    expect(await rowCount(table)).toBe(before);
+  });
+});
+
+describe("publishable key vs existing rows (canaries)", () => {
+  const canarySlug = `gf-canary-${randomSuffix()}`;
+  const canaryBucket = `test:canary:${randomUUID()}`;
+  let canaryId = "";
+
+  beforeAll(async () => {
+    const [row] = await sql<{ id: string }[]>`
+      insert into public.restaurants (slug, name) values (${canarySlug}, 'Canary') returning id
+    `;
+    canaryId = row.id;
+    await sql`
+      insert into public.rate_limits (bucket_key, window_start, attempts) values (${canaryBucket}, now(), 1)
+    `;
+  });
+
+  afterAll(async () => {
+    await sql`delete from public.restaurants where id = ${canaryId}`;
+    await sql`delete from public.rate_limits where bucket_key = ${canaryBucket}`;
+  });
+
+  it("cannot read a known restaurant by id", async () => {
+    const { data, error } = await anon.from("restaurants").select("id, slug").eq("id", canaryId);
+    expect(error !== null || (data ?? []).length === 0).toBe(true);
+  });
+
+  it("cannot modify or delete a known restaurant", async () => {
+    await anon.from("restaurants").update({ name: "Pwned", is_demo: true }).eq("id", canaryId);
+    await anon.from("restaurants").delete().eq("id", canaryId);
+    const rows = await sql<{ name: string; is_demo: boolean }[]>`
+      select name, is_demo from public.restaurants where id = ${canaryId}
+    `;
+    expect(rows).toEqual([{ name: "Canary", is_demo: false }]);
+  });
+
+  it("cannot reset or delete a rate-limit bucket", async () => {
+    await anon.from("rate_limits").update({ attempts: 0 }).eq("bucket_key", canaryBucket);
+    await anon.from("rate_limits").delete().eq("bucket_key", canaryBucket);
+    const rows = await sql<{ attempts: number }[]>`
+      select attempts from public.rate_limits where bucket_key = ${canaryBucket}
+    `;
+    expect(rows).toEqual([{ attempts: 1 }]);
+  });
+});
+
+describe("publishable key vs RPCs", () => {
+  it("cannot call check_rate_limit", async () => {
+    const key = `test:anon-rpc:${randomUUID()}`;
+    const { data, error } = await anon.rpc("check_rate_limit", {
+      p_key: key,
+      p_max: 5,
+      p_window_seconds: 60,
+    });
+    expect(error).not.toBeNull();
+    expect(data).toBeNull();
+    const rows = await sql`select 1 from public.rate_limits where bucket_key = ${key}`;
+    expect(rows.length).toBe(0);
+  });
+
+  it.each(functions)("cannot call public.%s", async (fn) => {
+    const { data, error } = await anon.rpc(fn, {});
+    expect(error).not.toBeNull();
+    expect(data).toBeNull();
+  });
+});

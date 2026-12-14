@@ -1,0 +1,182 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * GastroFlow has no light/dark theme switch. Each surface (CLAUDE.md §8) sets
+ * its own tokens through a scope class. The KDS surface is dark, so shadcn's
+ * `dark:` variants apply inside `.surface-kds` (and never by OS preference).
+ */
+@custom-variant dark (&:is(.dark *, .surface-kds, .surface-kds *));
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Semantic operational state (staff/KDS). */
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+
+  /* rounded-md = 6px (buttons, inputs), rounded-lg = 8px (panels, modals). */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.5rem;
+}
+
+/* Waiter POS & Admin — Utilitarian (also the default). */
+:root,
+.surface-staff {
+  --radius: 0.5rem;
+  --background: #f6f6f5;
+  --foreground: #18181b;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #18181b;
+  --primary-foreground: #ffffff;
+  --primary-hover: #27272a;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #b91c1c;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #18181b;
+  --success: #15803d;
+  --success-tint: #f0fdf4;
+  --warning: #b45309;
+  --warning-tint: #fffbeb;
+  --danger: #b91c1c;
+  --danger-tint: #fef2f2;
+}
+
+/* Landing — calm B2B product console; shares the utilitarian palette. */
+.surface-landing {
+  --background: #f6f6f5;
+  --foreground: #18181b;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --primary: #18181b;
+  --primary-foreground: #ffffff;
+  --primary-hover: #27272a;
+  --muted-foreground: #52525b;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #18181b;
+}
+
+/* Guest menu — Warm Editorial. */
+.surface-guest {
+  --background: #faf9f6;
+  --foreground: #18181b;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #1b4332;
+  --primary-foreground: #ffffff;
+  --primary-hover: #143326;
+  --secondary: #f3f1ec;
+  --secondary-foreground: #18181b;
+  --muted: #f3f1ec;
+  --muted-foreground: #6b6860;
+  --accent: #f3f1ec;
+  --accent-foreground: #18181b;
+  --destructive: #b91c1c;
+  --border: #e7e5e0;
+  --input: #e7e5e0;
+  --ring: #1b4332;
+  --success: #15803d;
+  --success-tint: #f0fdf4;
+  --warning: #b45309;
+  --warning-tint: #fffbeb;
+  --danger: #b91c1c;
+  --danger-tint: #fef2f2;
+}
+
+/* KDS — Industrial dark. Status colors are solid bars, no glow. */
+.surface-kds {
+  --background: #0e1013;
+  --foreground: #f4f4f5;
+  --surface: #171a1f;
+  --card: #171a1f;
+  --card-foreground: #f4f4f5;
+  --popover: #171a1f;
+  --popover-foreground: #f4f4f5;
+  --primary: #f4f4f5;
+  --primary-foreground: #0e1013;
+  --primary-hover: #d4d4d8;
+  --secondary: #1f242b;
+  --secondary-foreground: #f4f4f5;
+  --muted: #1f242b;
+  --muted-foreground: #a1a1aa;
+  --accent: #1f242b;
+  --accent-foreground: #f4f4f5;
+  --destructive: #dc2626;
+  --border: #2a2f37;
+  --input: #2a2f37;
+  --ring: #a1a1aa;
+  --success: #16a34a;
+  --success-tint: #12261a;
+  --warning: #d97706;
+  --warning-tint: #2a1f0e;
+  --danger: #dc2626;
+  --danger-tint: #2c1214;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
