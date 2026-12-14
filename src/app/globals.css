@@ -170,6 +170,79 @@
   }
 }
 
+/*
+ * KDS kitchen ticket (Phase 3). Hidden on screen; when printing, only the
+ * ticket is visible: black on white, sized for 80 mm thermal rolls.
+ */
+@media screen {
+  [data-print-root] {
+    display: none;
+  }
+}
+
+@media print {
+  /* `80mm auto` is invalid CSS (browsers drop it): use an explicit roll length;
+     thermal printer drivers cut after the content anyway. */
+  @page {
+    size: 80mm 297mm;
+    margin: 4mm;
+  }
+  html,
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  [data-print-root],
+  [data-print-root] * {
+    visibility: visible;
+    color: black !important;
+    background: white !important;
+  }
+  [data-print-root] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 72mm;
+    font-family: var(--font-mono);
+    font-size: 12pt;
+    line-height: 1.3;
+  }
+  [data-print-root] hr {
+    border: 0;
+    border-top: 1px dashed black;
+    margin: 2mm 0;
+  }
+  .kds-print-table {
+    font-size: 22pt;
+    font-weight: 700;
+  }
+  .kds-print-ticket-no {
+    font-size: 26pt;
+    font-weight: 700;
+  }
+  .kds-print-small {
+    font-size: 9pt;
+  }
+  .kds-print-item {
+    margin-bottom: 2mm;
+  }
+  .kds-print-name {
+    font-size: 14pt;
+    font-weight: 700;
+  }
+  .kds-print-mod {
+    padding-left: 3mm;
+  }
+  .kds-print-note {
+    font-weight: 700;
+    border: 1px solid black;
+    padding: 1mm 2mm;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -335,3 +335,96 @@ Open questions, resolved as approved:
 - **Regression test:** `tests/lib/guest/bottom-bar.test.ts`. The service-level part (a second device joins and sees the shared list without ordering) was already covered in `tests/lib/services/guest-ordering.test.ts`.
 - **Also fixed:** a 1-in-64 flaky assertion in `guest-ordering.test.ts`. The "unknown token" was built by replacing the last character with `A`, so it matched the real token when that already ended in `A`.
 - Migrations: none.
+
+## Phase 3 — 2026-12-14
+
+### Plan
+Approved by the user with the five defaults below, plus one addition: a dev-only `npm run dev:approve-pending` script (see Built).
+
+Open questions, resolved as approved:
+1. `fire_course_tx` takes a single item only (`restaurant, staff, item`). Phase 4 adds the session/course mode ("Főétel indulhat") as an overload.
+2. The ticket button in "Rendelésenként" advances every item at the ticket's lowest stage by calling the per-item RPC in a loop. This is not atomic: a stale item reloads the board and shows a message. "Oszlopok" keeps one button per item.
+3. Who may void: admin, waiter, and kitchen/bar on their own station. Served items can be voided too, as long as they are unpaid.
+4. Undo: the same staff user, at most 10 s after the forward move (measured on the item's own timestamp), and only while the item's latest status event is that forward move.
+5. Active ticket count = active orders with at least one fired item on this station.
+
+### Built
+- **Migration 0004** (`kds_assert_actor`, `transition_item_status_tx`, `void_order_item_tx`, `fire_course_tx`). All of them are `security invoker`, use `search_path = public, pg_temp`, and grant EXECUTE only to `service_role`.
+  - Each locks the item `FOR UPDATE` and its order `FOR SHARE`, writes `order_events`, increments `version`, and returns `{ item_id, order_id, table_session_id, station, item_status, course_status, version }`.
+  - Each requires `orders.status = 'active'` and an `open`/`paying` session, so **items of `pending_approval` orders can never be moved, voided or fired** (the Phase 2 constraint).
+  - Station rule (`kds_assert_actor`): kitchen/bar staff act only on their own station; admin acts anywhere; the user must be active staff of the tenant.
+  - Error codes: `GF_NOT_FOUND`, `GF_STAFF_INVALID`, `GF_FORBIDDEN`, `GF_ORDER_NOT_ACTIVE`, `GF_SESSION_NOT_OPEN`, `GF_NOT_FIRED`, `GF_NOT_HELD`, `GF_INVALID_TRANSITION`, `GF_STALE`, `GF_UNDO_EXPIRED`, `GF_VOID_PAID`, `GF_INVALID_INPUT`.
+  - Event types: `item_status_changed`, `item_status_undone`, `item_voided` (the `reason` column holds the reason code; the payload records `started`, before/after quantities and the previous status), `item_fired`.
+- **Services** `src/lib/services/kds.ts`:
+  - `getKdsBoard` (fired + held items of active orders in open/paying sessions, one station, at most 500 rows, no prices, plus thresholds and `serverNow`);
+  - `transitionItem` / `voidItem` / `fireItem`, which ping the KDS topic of the item's station, the staff topic and the session topic after commit;
+  - `getStationMenu` / `setItemAvailability`, which ping the menu topic and the KDS topic.
+- **Glue:**
+  - Server Actions `src/lib/actions/kds.ts`: `requireStaffForAction` with `SURFACE_ROLES[station]`, Zod `.strict()` inputs, restaurant and staff always taken from the session;
+  - GET `/r/[slug]/staff/{kitchen,bar}/live` (no-store; 401/403/404 carry no detail);
+  - `src/lib/kds/live-response.ts` (server-only).
+- **UI** `src/components/kds/*` (Industrial Dark):
+  - Header: active ticket count, live clock, `<LiveStatus/>`, "Hang bekapcsolása" (Web Audio two-tone chime; new fired items also get a 2 s highlighted border), wake-lock toggle with fallback text, "Kifogyott tételek", "Oszlopok" / "Rendelésenként" (stored per station in localStorage, every access in try/catch), admin link for admins, "Kijelentkezés".
+  - Cards: 5 px urgency bar, mono `mm:ss` timer from `fired_at` (frozen at `ready_at`, corrected for device clock skew), active quantity × name, modifier lines, the note as an amber callout, all allergens in one badge, buttons of at least 48 px.
+  - Every move shows a 5 s "Visszavonás" toast.
+  - "Sztornó" is only in the "…" menu, and its dialog requires a reason.
+  - "Várakoztatva" section with "Indítás most".
+  - "Kifogyott tételek" drawer with search and switches.
+  - 80 mm print ticket (`@media print`).
+  - Loading skeletons; error banner with "Újra".
+- **Dev script `npm run dev:approve-pending`** (`scripts/dev-approve-pending.ts` + `scripts/lib/dev-approve.ts`). In one transaction it:
+  - sets every `pending_approval` order of `korzo-bisztro` to `active`;
+  - resets `fired_at = now()` on those orders' fired items (the Phase 4A rule);
+  - writes one `order_events` row per order (`actor_type 'system'`, `event_type 'order_approved'`, `reason 'dev script'`);
+  - prints `Approved N pending order(s) for korzo-bisztro.`;
+  - then sends best-effort pings.
+
+  It refuses to run unless `is_demo = true`, and also when `NODE_ENV=production`. A static test guarantees that nothing under `src/` imports `scripts/`.
+- **Tests** (492 total):
+  - `tests/db/kds-rpcs.test.ts` (29);
+  - `tests/lib/services/kds.test.ts` (12);
+  - `tests/lib/kds/{timing,board,view-pref}.test.ts`;
+  - `tests/lib/validation/kds.test.ts`;
+  - `tests/scripts/dev-approve.test.ts`;
+  - anon lockdown: discovery list + plausible KDS RPC calls;
+  - static boundaries: `live-response.ts` is server-only, and `src/` must not import `scripts/`.
+
+### Decisions (with reason)
+- **The undo window uses the item's timestamp** (`started_at`, `ready_at`, `served_at`), not the event time. `order_events` is append-only, so tests could not age an event. The actor is still taken from the latest status event, so a colleague cannot undo someone else's move.
+- **An undo clears the timestamp it reverses**, so a later forward move records the new time.
+- **Void cap with partial payments:** `voidable = floor((active_qty × unit_price − paid) / unit_price)`, where `paid` counts only completed payments. Allocations may cover part of an item (equal split), so this is computed from amounts, not from paid quantities.
+- **The board hides items of closed sessions**, even when the order is still `active` (seen on the demo data: orders #4 and #5 belong to closed sessions).
+- **The KDS cannot mark items served.** The UI sends only queued/preparing/ready (enforced by Zod); `ready → served` stays in the RPC for the waiter phase.
+- **Portaled overlays** (dropdown, dialog, sheet) get the `surface-kds` class themselves, because they render outside the dark root.
+- **Sound:** the browser only allows audio after a tap, so "Hang bekapcsolása" must be pressed once after each page load; the setting is not stored.
+- **Print:** the `@page` size is `80mm 297mm`. The first version, `80mm auto`, is invalid CSS and browsers silently dropped it; caught during browser verification.
+
+### Deviations from CLAUDE.md
+- None.
+
+### Migrations added
+- `0004_kds.sql`: applied to the dev project; a second `npm run db:migrate` → "Nothing to apply".
+
+### Known limitations / TODO for later phases
+- **Phase 4A:** `approve_order_tx` must reset `fired_at` exactly as the dev script does. The waiter's "Főétel indulhat" / "Desszert indulhat" become the session/course overload of `fire_course_tx` and must ping the KDS topic.
+- Orders are never set to `completed` yet; when every item is served or cancelled, the order stays `active` until a later phase closes it.
+- The ticket-level button is not atomic (open question 2).
+- On reload, the board renders the default "Oszlopok" view for one frame before the stored view is applied, because the server cannot read localStorage.
+- The wake lock is refused inside embedded or preview browsers; the fallback message appears there. It works on a real tablet browser over HTTPS.
+- Browser verification left demo data on Korzó Bisztró:
+  - orders #1–#6 approved;
+  - one Gulyásleves marked Kész;
+  - one Rántott sertésszelet voided (Készlethiány) and the other fired.
+
+### How to verify manually
+1. `npm run db:migrate` → "Nothing to apply". `npm run db:seed`.
+2. Tablet landscape (≥ 1024 px). `/r/korzo-bisztro/staff/login`, PIN 3333 → "Konyhai kijelző".
+3. Place a guest order on the Table 1 URL (waiter_approval): the KDS stays unchanged, because pending orders are never shown.
+4. `npm run dev:approve-pending` → prints `Approved N pending order(s) for korzo-bisztro.`; within seconds the order's fired items appear with timers starting at 00:00. A held main appears under "Várakoztatva".
+5. "Elkezdem" → the item moves to "Készül" with a 5 s "Visszavonás" toast; press it → back in "Várakozik". Then "Elkezdem" → "Kész" (the timer freezes).
+6. "…" → "Sztornó": choose a quantity, pick a reason (the submit button stays disabled until then), save → the quantity drops.
+7. "Indítás most" on a held item → it moves into "Várakozik".
+8. "Kifogyott tételek" → switch a dish off → the guest menu shows "Elfogyott" within seconds. Switch it back on.
+9. "Rendelésenként", then reload → the view is kept. Print icon on a ticket → print preview shows only the 80 mm ticket.
+10. Log out, PIN 4444 → "Pultos kijelző" shows drinks only. Turn on "Hang bekapcsolása", order a drink from another device and approve it with the script → chime and a 2 s highlight.
+11. Optional, to confirm the script refuses non-demo tenants: `update restaurants set is_demo = false where slug = 'korzo-bisztro';` → `npm run dev:approve-pending` exits with "is not a demo restaurant … Refusing." Set `is_demo` back to true afterwards.

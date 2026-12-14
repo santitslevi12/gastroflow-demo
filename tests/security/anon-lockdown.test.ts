@@ -61,6 +61,10 @@ describe("catalog discovery", () => {
     expect(functions).toContain("release_rate_limit_attempt");
     expect(functions).toContain("create_order_tx");
     expect(functions).toContain("invalidate_guest_sessions");
+    expect(functions).toContain("kds_assert_actor");
+    expect(functions).toContain("transition_item_status_tx");
+    expect(functions).toContain("void_order_item_tx");
+    expect(functions).toContain("fire_course_tx");
   });
 });
 
@@ -175,6 +179,38 @@ describe("publishable key vs RPCs", () => {
     const { data, error } = await anon.rpc("invalidate_guest_sessions", {});
     expect(error).not.toBeNull();
     expect(data).toBeNull();
+  });
+
+  it("cannot call the KDS RPCs with plausible arguments", async () => {
+    const restaurantId = randomUUID();
+    const calls = [
+      anon.rpc("transition_item_status_tx", {
+        p_restaurant_id: restaurantId,
+        p_staff_id: randomUUID(),
+        p_item_id: randomUUID(),
+        p_to_status: "preparing",
+        p_expected_version: 1,
+      }),
+      anon.rpc("void_order_item_tx", {
+        p_restaurant_id: restaurantId,
+        p_staff_id: randomUUID(),
+        p_item_id: randomUUID(),
+        p_quantity: 1,
+        p_reason: "guest_request",
+        p_expected_version: null,
+      }),
+      anon.rpc("fire_course_tx", { p_restaurant_id: restaurantId, p_staff_id: randomUUID(), p_item_id: randomUUID() }),
+      anon.rpc("kds_assert_actor", {
+        p_restaurant_id: restaurantId,
+        p_staff_id: randomUUID(),
+        p_station: "kitchen",
+        p_roles: ["kitchen"],
+      }),
+    ];
+    for (const { data, error } of await Promise.all(calls)) {
+      expect(error).not.toBeNull();
+      expect(data).toBeNull();
+    }
   });
 
   it.each(functions)("cannot call public.%s", async (fn) => {

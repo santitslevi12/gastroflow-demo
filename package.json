@@ -13,7 +13,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:seed": "tsx --conditions=react-server scripts/seed.ts"
+    "db:seed": "tsx --conditions=react-server scripts/seed.ts",
+    "dev:approve-pending": "tsx --conditions=react-server scripts/dev-approve-pending.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",

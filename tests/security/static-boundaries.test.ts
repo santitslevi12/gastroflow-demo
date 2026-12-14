@@ -54,6 +54,7 @@ describe("server-only modules", () => {
     (file) =>
       file.path === "src/lib/supabase/admin.ts" ||
       file.path === "src/lib/realtime/emit.ts" ||
+      file.path === "src/lib/kds/live-response.ts" ||
       file.path.startsWith("src/lib/services/") ||
       file.path.startsWith("src/lib/auth/"),
   );
@@ -77,9 +78,35 @@ describe("server-only modules", () => {
   it("client components never import server-only modules", () => {
     const offenders = files
       .filter((file) => /^\s*["']use client["']/m.test(file.content))
-      .filter((file) => /@\/lib\/(supabase\/admin|services|auth)\b|@\/lib\/realtime\/emit\b/.test(file.content))
+      .filter((file) =>
+        /@\/lib\/(supabase\/admin|services|auth)\b|@\/lib\/realtime\/emit\b|@\/lib\/kds\/live-response\b/.test(
+          file.content,
+        ),
+      )
       .map((file) => file.path);
     expect(offenders).toEqual([]);
+  });
+});
+
+/** A module specifier that reaches into the repo's scripts/ folder (relative, alias or bare). */
+const IMPORTS_SCRIPTS =
+  /(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["'](?:(?:\.{1,2}\/)+(?:[^"']*\/)?|@\/\.\.\/|)scripts\//;
+
+describe("scripts stay out of the app", () => {
+  // Dev tools such as scripts/dev-approve-pending.ts (demo order approval) must
+  // never be reachable from application code.
+  it("no file under src/ imports from scripts/", () => {
+    const offenders = files.filter((file) => IMPORTS_SCRIPTS.test(file.content)).map((file) => file.path);
+    expect(offenders).toEqual([]);
+  });
+
+  it("the detector catches imports of scripts/", () => {
+    const importsScripts = IMPORTS_SCRIPTS;
+    expect(importsScripts.test(`import "scripts/lib/dev-approve";`)).toBe(true);
+    expect(importsScripts.test(`import { x } from "@/../scripts/lib/dev-approve";`)).toBe(true);
+    expect(importsScripts.test(`import { x } from "../../../scripts/lib/dev-approve";`)).toBe(true);
+    expect(importsScripts.test(`const m = await import("../../scripts/dev-approve-pending");`)).toBe(true);
+    expect(importsScripts.test(`import { x } from "@/lib/kds/board";`)).toBe(false);
   });
 });
 
