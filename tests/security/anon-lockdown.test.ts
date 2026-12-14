@@ -57,6 +57,8 @@ describe("catalog discovery", () => {
       expect(tables).toContain(expected);
     }
     expect(functions).toContain("check_rate_limit");
+    expect(functions).toContain("reserve_rate_limit_attempt");
+    expect(functions).toContain("release_rate_limit_attempt");
   });
 });
 

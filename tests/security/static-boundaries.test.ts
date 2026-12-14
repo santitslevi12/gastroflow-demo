@@ -66,6 +66,14 @@ describe("server-only modules", () => {
     expect(firstStatement(file.content)).toMatch(SERVER_ONLY_IMPORT);
   });
 
+  it("every module under src/lib/actions is a 'use server' module", () => {
+    const actions = files.filter((file) => file.path.startsWith("src/lib/actions/"));
+    expect(actions.length).toBeGreaterThan(0);
+    for (const file of actions) {
+      expect(firstStatement(file.content), file.path).toMatch(/^["']use server["'];?$/);
+    }
+  });
+
   it("client components never import server-only modules", () => {
     const offenders = files
       .filter((file) => /^\s*["']use client["']/m.test(file.content))
