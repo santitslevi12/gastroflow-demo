@@ -193,3 +193,145 @@ Open questions and the option chosen (safer/simpler, per CLAUDE.md §0):
 3. Rate limit: 5 wrong PINs, then the right one → "Túl sok próbálkozás. Próbáld újra 5 perc múlva." Also try 4 wrong PINs, then your own correct PIN (logs in), log out, 1 more wrong PIN: the next attempt is refused.
 4. The Table 1 URL printed by the seed shows "Korzó Bisztró / Asztal 1"; changing one character of the token → "Az oldal nem található." (HTTP 404).
 5. DevTools → Application → Cookies: `gf_staff` is HttpOnly, SameSite=Lax, Path=/, about 8 h expiry.
+
+## Phase 2 — 2026-12-14
+
+### Plan
+Approved by the user with two changes: the ip + table order bucket is 40 / 10 min (the per-guest-session limit of 6 / 10 min is the real control) and the join limit is 40 / 10 min per ip + table, because a whole demo room shares one office IP. The `fired_at` TODO is logged against Phase 4A (where `approve_order_tx` is built).
+
+Open questions, resolved as approved:
+1. A `paying` session: joined guests still see "Asztal rendelései" and can call the waiter, but cannot place new orders (banner "Fizetés folyamatban — …").
+2. `pin_required` guest orders are `active` immediately (the PIN is the gate); `waiter_approval` guest orders are `pending_approval`; waiter orders are always `active`.
+3. Rate limits: guest orders 6 / 10 min per guest session + 40 / 10 min per ip + table; joins 40 / 10 min per ip + table; session PIN 5 failures / 5 min per ip + QR token (failures only).
+4. Guest item labels: Jóváhagyásra vár / Várakoztatva / Várakozik / Készül / Kész / Felszolgálva / Elutasítva / Törölve.
+5. A browse-only guest learns that QR ordering was switched on through the 15 s poll (no table-level topic exists in §3.3).
+
+### Built
+- **Realtime:**
+  - `emitSync(topics)` sends `{ type: "sync", ts }` through `channel.httpSend` (REST, secret key). It is best-effort and de-duplicates topics. A failure is logged as `emitSync failed for topic <topic>: <message>` (no payload) and never thrown.
+  - `useLiveSync(topics, refetch)` takes one topic or a list; null entries are skipped.
+  - `createRefetchScheduler` handles the debounce (≥ 300 ms, never overlapping, one follow-up after an in-flight run).
+  - `<LiveStatus/>` (`src/components/ui/live-status.tsx`) shows the connection state.
+- **Migration 0003:**
+  - `create_order_tx` (details under Decisions);
+  - trigger `table_sessions_invalidate_guest_sessions`: QR off or session closed → that session's `guest_sessions` rows are deleted.
+- **Services:**
+  - `guest-access.ts` (`loadGuestTableContext`, `resolveGuestAuth`, `joinTable`, `joinWithSessionPin`);
+  - `menu.ts` (guest menu, availability);
+  - `orders.ts` (`callCreateOrderTx`, `submitGuestOrder`, `getTableOrdersView`, ping topics);
+  - `service-calls.ts`;
+  - `guest-snapshot.ts`;
+  - `errors.ts` (`GF_*` parsing).
+- **Next glue:**
+  - `src/lib/auth/guest-cookie.ts`: `gf_guest` is HttpOnly, SameSite=Lax, Secure in production, 12 h, and its Path is the table's guest URL;
+  - Server Actions `src/lib/actions/guest.ts`: join, session PIN, submit order, service call, language;
+  - GET `/r/[slug]/t/[qrToken]/live` returns the refetch snapshot (no-store).
+- **Guest UI** (`src/components/guest/*`, Warm Editorial):
+  - sticky header with a HU | EN toggle (`gf_lang` cookie);
+  - category tabs with scroll-spy (IntersectionObserver);
+  - allergen exclusion filter, with the cross-contamination note shown at the end of the menu and in every item sheet;
+  - editorial rows (`next/image` unoptimized, broken image → hidden);
+  - "Elfogyott" kept live via the menu topic + polling;
+  - item bottom sheet (min/max, live price, merged allergens, 140-char note with counter, stepper, "Kosárba · 4 290 Ft");
+  - cart drawer with "Kosár" / "Asztal rendelései" (coursing toggles only when applicable, subtotal, fee preview, estimated total);
+  - service call sheet;
+  - session-PIN dialog;
+  - the "Rendeléshez szólj a pincérnek." banner.
+- **Money / i18n:**
+  - `src/lib/money/calculator.ts` (started: `roundHalfUp`, `pctToBasisPoints`, `serviceFeeHuf`);
+  - `src/lib/money/format.ts` (`formatHuf` → `4 290 Ft`);
+  - `src/lib/i18n/{en.ts, guest.ts, allergens.ts}`; `hu.ts` gained `guest` and `ui.close`.
+  - The sheet/dialog primitives take `closeLabel` (default "Bezárás") instead of the hardcoded English "Close".
+- **Tests** (404 total, 119 new):
+  - `tests/db/create-order-tx.test.ts` (36);
+  - `tests/lib/services/guest-ordering.test.ts` (22);
+  - `tests/lib/realtime/{emit,refetch-scheduler}.test.ts` (emitSync runs against the real Realtime service);
+  - `tests/lib/money/calculator.test.ts`;
+  - `tests/lib/guest/cart.test.ts`;
+  - helper `tests/helpers/menu.ts`;
+  - anon lockdown now also requires `create_order_tx` / `invalidate_guest_sessions` and calls `create_order_tx` with plausible arguments (must fail, no row).
+
+### Decisions (with reason)
+- **Pings: Node-side `httpSend` after the RPC returns, not `realtime.send()` inside the RPC.** Reasons:
+  - "ping after a successful commit" holds by construction;
+  - no grants into the `realtime` schema are needed;
+  - RPCs stay pure and testable;
+  - one helper serves every surface.
+  - Verified on the dev project: a publishable-key subscriber on a public channel receives the ping.
+- **Dashboard setting (required):** Supabase → Project Settings → Realtime → "Allow public access" must stay **enabled**. All `gf:*` topics are public channels (the browser has no Supabase auth); with private-only channels, subscriptions fail and clients fall back to 15 s polling. `tests/lib/realtime/emit.test.ts` fails if this setting is off. Apply the same setting to the production project.
+- **Ping topics:**
+  - order → staff + session, plus the KDS topics of the fired stations only when the order is `active` (pending orders never ping the KDS);
+  - service call → staff + session;
+  - join / PIN → no ping.
+- **gf_guest "on page load":** Server Components cannot set cookies, so the page renders with `access: joinable` and the client immediately calls `joinTableAction`. Automatic retries are spaced ≥ 60 s apart, to protect the shared ip + table bucket.
+- **Guest auth is derived from live state on every request.** A token counts only if its `table_session_id` is the table's current open/paying session with QR on; a cookie for another session or table is ignored (→ joinable / browse only). The trigger additionally deletes the rows, so re-enabling QR does not resurrect old cookies.
+- **create_order_tx:**
+  - Lock: `FOR NO KEY UPDATE` on the restaurant row serializes ticket numbers and the idempotency check without blocking FK inserts.
+  - Same key → the existing order (`created: false`); the same key on another session → `GF_IDEMPOTENCY_CONFLICT`.
+  - Guest orders must name a live, unexpired `guest_sessions` row of that session; waiter orders need an active admin/waiter.
+  - Line rules:
+    - 1–50 lines, quantity 1–99 (integers only);
+    - ≤ 40 distinct options per line;
+    - note ≤ 140 characters (trimmed).
+  - The `order_created` event payload records source, status, line count, guest session and both coursing flags.
+  - Returns `{ order_id, ticket_no, status, created, stations }`.
+- **Coursing rule as implemented:** a starter is "pending" when it is in the cart, or in a `pending_approval`/`active` order of the session and not `served`/`cancelled`. A main is held only when `p_main_after_starter` (default true) **and** a starter is pending. The cart shows the toggle only in that case and otherwise sends `true` (harmless).
+- **Order input is strict** (Zod `.strict()`): unknown keys such as `unitPriceHuf` or `totalHuf` reject the whole submit (`invalid_selection`). The RPC itself also ignores any extra JSON keys and prices from the DB (both tested).
+- **Idempotency key lifecycle on the client:**
+  - the key is created at the first submit attempt and stored with the cart in `sessionStorage`;
+  - it is reused for automatic retries (3 attempts, 600 / 1200 ms back-off) and for manual "Újraküldés";
+  - it is dropped on success or on any cart change.
+  - A retry of an already created order is not rate-counted (existence is checked first).
+- **Cart storage:** a `useSyncExternalStore`-backed sessionStorage store (`src/lib/guest/cart-store.ts`), so SSR/hydration start empty without `setState` in an effect (the React 19 lint rules forbid it). Restored lines are re-validated against the current menu.
+- **Service fee preview** uses basis points (`numeric(4,2)` → integer) so no float touches money; it shows only when the fee > 0 %.
+- **Language toggle labels** ("HU"/"EN") and language names ("Magyar"/"English", used as aria-labels) live in both dictionaries with the same values, so no UI string is hardcoded.
+
+### Deviations from CLAUDE.md
+- None. `useLiveSync` accepts a list of topics in addition to a single topic (backward compatible with §3.3's `useLiveSync(topic, refetch)`), so one page runs one polling loop.
+
+### Migrations added
+- `0003_guest_ordering.sql`: `create_order_tx(uuid, uuid, text, uuid, uuid, text, jsonb, boolean, boolean)` and `invalidate_guest_sessions()` + trigger (security invoker, `search_path = public, pg_temp`, EXECUTE only for `service_role`). Applied to the dev project.
+
+### Known limitations / TODO for later phases
+- **Phase 4A — `fired_at` reset on approval.** `create_order_tx` stores the drinks/starters of a `pending_approval` order as `fired` with `fired_at = now()`. `approve_order_tx` must set `fired_at = now()` (approval time) for those items, so KDS timers start at approval. Until then the early `fired_at` has no visible effect: **Phase 3's KDS must not show items of `pending_approval` orders at all** (only `fired` items of `active` orders, per §5.3).
+- Phase 4A's `set_qr_ordering_tx` / `close_table_session_tx` / `transfer_table_tx` must ping the session topic. Guest sessions are already deleted by the trigger on QR off / close. On transfer, guest sessions follow the session row (no trigger action).
+- Old `guest_sessions` / `rate_limits` rows are not purged (same as Phase 1B; cleanup with the demo-reset work).
+- Item images use `next/image` with `unoptimized` (any `https://` URL from the DB). Revisit optimization/remotePatterns when the admin image upload exists.
+- Category tabs do not include items hidden by the allergen filter; a category whose items are all hidden disappears from the tabs.
+- Manual browser testing left demo data on Korzó Bisztró Table 1: order #1 (pending) and an open "cutlery" service call. The seed does not reset orders; a demo reset comes later.
+
+### How to verify manually
+1. `npm run db:migrate` → "Nothing to apply". `npm run db:seed` prints the Table 1 URL.
+2. Phone width (360–430 px), Table 1 URL (session open, QR on, `waiter_approval`):
+   - the bottom bar shows "Pincérhívás" and "Kosár" without any PIN;
+   - DevTools → Cookies: `gf_guest` is HttpOnly, Path = `/r/korzo-bisztro/t/<token>`.
+3. Ordering:
+   - "Rántott sertésszelet" → "Kosárba" without a side → "Válassz a kötelező lehetőségek közül.";
+   - choose Vegyes saláta + Tartármártás, quantity 2 → "Kosárba · 12 080 Ft";
+   - add "Gulyásleves" → the cart shows "A főétel az előétel után induljon" (on);
+   - "Rendelés elküldése" → "Asztal rendelései" shows "#N" with "Jóváhagyásra vár" lines and "Felszolgálási díj (10%)".
+4. A second browser/profile on the same URL sees the same order without ordering (shared view).
+5. "Pincérhívás" → "Evőeszközt / szalvétát kérek" → "Jelezve a pincérnek"; pressing it again from another device keeps one open call.
+6. Elfogyott: in SQL, `update menu_items set is_available = false where name_hu = 'Hideg meggyleves';`
+   - within 15 s (no reload) the row shows "Elfogyott" and cannot be added;
+   - set it back to true afterwards.
+7. Browse only: open the Table 2 URL (no session) → "Rendeléshez szólj a pincérnek.", no cart or call buttons. In SQL, set Table 1's `qr_ordering_enabled = false` → within 15 s Table 1 falls back to browse only; set it back to true and reload to rejoin.
+8. HU | EN toggle switches all guest text and survives a reload.
+9. `pin_required`: `update restaurants set ordering_mode = 'pin_required' where slug = 'korzo-bisztro';`
+   - in a fresh profile → "PIN-kód megadása"; a wrong PIN gives "Hibás PIN-kód."; 4821 joins;
+   - after 5 wrong PINs → "Túl sok próbálkozás…";
+   - switch back to `waiter_approval`.
+
+### Phase 2 fix — second device cannot reach "Asztal rendelései" (2026-12-14)
+- **Bug (manual test):** in `waiter_approval` mode with an open, QR-enabled session, a second device saw the table's orders only after ordering itself.
+- **Root cause:** UI only. The fresh device **was** joined on mount: `joinTableAction` sets the path-scoped `gf_guest`, the `/live` snapshot then reports `joined` with the table's orders, and the first refetch runs right after the join resolves. But with an empty cart the bottom bar offered only "Kosár", which opened the empty cart tab, so there was no visible entry to the shared list.
+  - Repro note: `127.0.0.1:3000` is not a valid second context against `next dev`. It is treated as a cross-origin dev host, the page never hydrates, and the join never runs. Use a separate browser profile or incognito window on the same host, or another table, whose cookie path differs.
+- **Fix:** `src/lib/guest/bottom-bar.ts` → `bottomBarEntry({ joined, canOrder, cartCount, tableOrderCount })`.
+  - A joined guest always gets the bar (Pincérhívás + one drawer entry).
+  - The entry is "Kosár · N tétel · total" while the cart has items.
+  - Otherwise it is "Asztal rendelései · N" (opens the table tab) when the table has orders or ordering is blocked (`paying`).
+  - It is the plain "Kosár" only when the cart is empty and the table has no orders yet.
+  - New i18n key `guest.cart.tableWithCount` (HU/EN).
+- **Regression test:** `tests/lib/guest/bottom-bar.test.ts`. The service-level part (a second device joins and sees the shared list without ordering) was already covered in `tests/lib/services/guest-ordering.test.ts`.
+- **Also fixed:** a 1-in-64 flaky assertion in `guest-ordering.test.ts`. The "unknown token" was built by replacing the last character with `A`, so it matched the real token when that already ended in `A`.
+- Migrations: none.

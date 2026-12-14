@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { GuestApp } from "@/components/guest/guest-app";
+import { readGuestToken } from "@/lib/auth/guest-cookie";
+import { GUEST_LANG_COOKIE, parseGuestLang } from "@/lib/i18n/guest";
 import { hu } from "@/lib/i18n/hu";
-import { findGuestTable } from "@/lib/services/tables";
+import { loadGuestTableContext, resolveGuestAuth } from "@/lib/services/guest-access";
+import { getGuestSnapshot } from "@/lib/services/guest-snapshot";
+import { getGuestMenu } from "@/lib/services/menu";
 
 export const metadata: Metadata = {
   title: hu.app.name,
@@ -10,26 +16,30 @@ export const metadata: Metadata = {
 };
 
 /**
- * Guest table entry (CLAUDE.md §3.5). Phase 1B only resolves the QR token and
- * shows the restaurant and table; the menu, ordering and gf_guest arrive later.
- * Unknown tokens get the neutral 404.
+ * Guest menu (CLAUDE.md §3.5, §8 Warm Editorial). Browsing always works;
+ * ordering, "Asztal rendelései" and service calls need an open, QR-enabled
+ * session and a gf_guest cookie (issued by a Server Action after load, since
+ * Server Components cannot set cookies). Unknown tokens get the neutral 404.
  */
 export default async function GuestTablePage({ params }: PageProps<"/r/[slug]/t/[qrToken]">) {
   const { slug, qrToken } = await params;
-  const guest = await findGuestTable(slug, qrToken);
-  if (!guest) notFound();
+  const ctx = await loadGuestTableContext(slug, qrToken);
+  if (!ctx) notFound();
 
-  const tableLabel = guest.table.label ?? hu.guestTable.tableFallback(guest.table.number);
+  const auth = await resolveGuestAuth(ctx, await readGuestToken());
+  const [menu, snapshot] = await Promise.all([getGuestMenu(ctx.restaurant.id), getGuestSnapshot(ctx, auth)]);
+  const lang = parseGuestLang((await cookies()).get(GUEST_LANG_COOKIE)?.value);
 
   return (
-    <main className="surface-guest flex flex-1 flex-col bg-background text-foreground">
-      <header className="mx-auto w-full max-w-[430px] border-b border-border px-4 pt-6 pb-4">
-        <h1 className="text-xl font-semibold tracking-tight">{guest.restaurant.name}</h1>
-        <p className="text-sm text-muted-foreground tabular-nums">{tableLabel}</p>
-      </header>
-      <section className="mx-auto w-full max-w-[430px] px-4 py-6">
-        <p className="text-sm text-muted-foreground">{hu.guestTable.menuSoon}</p>
-      </section>
-    </main>
+    <GuestApp
+      slug={ctx.restaurant.slug}
+      qrToken={qrToken}
+      restaurantName={ctx.restaurant.name}
+      table={{ number: ctx.table.number, label: ctx.table.label }}
+      timezone={ctx.restaurant.timezone}
+      menu={menu}
+      initialSnapshot={snapshot}
+      initialLang={lang}
+    />
   );
 }

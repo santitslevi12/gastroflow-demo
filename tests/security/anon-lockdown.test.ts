@@ -59,6 +59,8 @@ describe("catalog discovery", () => {
     expect(functions).toContain("check_rate_limit");
     expect(functions).toContain("reserve_rate_limit_attempt");
     expect(functions).toContain("release_rate_limit_attempt");
+    expect(functions).toContain("create_order_tx");
+    expect(functions).toContain("invalidate_guest_sessions");
   });
 });
 
@@ -148,6 +150,31 @@ describe("publishable key vs RPCs", () => {
     expect(data).toBeNull();
     const rows = await sql`select 1 from public.rate_limits where bucket_key = ${key}`;
     expect(rows.length).toBe(0);
+  });
+
+  it("cannot call create_order_tx with plausible arguments (no order is written)", async () => {
+    const key = `anon-${randomUUID()}`;
+    const { data, error } = await anon.rpc("create_order_tx", {
+      p_restaurant_id: randomUUID(),
+      p_table_session_id: randomUUID(),
+      p_source: "guest",
+      p_staff_id: null,
+      p_guest_session_id: randomUUID(),
+      p_idempotency_key: key,
+      p_items: [{ menu_item_id: randomUUID(), quantity: 1, option_ids: [], note: null }],
+      p_main_after_starter: true,
+      p_dessert_now: false,
+    });
+    expect(error).not.toBeNull();
+    expect(data).toBeNull();
+    const rows = await sql`select 1 from public.orders where idempotency_key = ${key}`;
+    expect(rows.length).toBe(0);
+  });
+
+  it("cannot call invalidate_guest_sessions (trigger function)", async () => {
+    const { data, error } = await anon.rpc("invalidate_guest_sessions", {});
+    expect(error).not.toBeNull();
+    expect(data).toBeNull();
   });
 
   it.each(functions)("cannot call public.%s", async (fn) => {
