@@ -41,7 +41,7 @@ export function StaffShell({
             <dd className="text-muted-foreground">{hu.roles[identity.role]}</dd>
           </dl>
           <form action={logout}>
-            <Button type="submit" variant="outline" className={cn(isKds ? "h-12 px-4" : "h-10 px-3")}>
+            <Button type="submit" variant="outline" className={cn(isKds ? "h-12 px-4" : "h-11 px-3")}>
               <LogOut strokeWidth={1.5} aria-hidden />
               {hu.staffShell.logout}
             </Button>
@@ -57,7 +57,7 @@ export function StaffShell({
               href={target === "admin" ? `/r/${slug}/admin` : `/r/${slug}/staff/${target}`}
               aria-current={target === surface ? "page" : undefined}
               className={cn(
-                "rounded-md px-3 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "inline-flex min-h-11 items-center rounded-md px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 target === surface ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted",
               )}
             >

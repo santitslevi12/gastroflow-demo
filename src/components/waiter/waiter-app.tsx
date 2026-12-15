@@ -350,7 +350,7 @@ export function WaiterApp({
         <LiveStatus status={liveStatus} labels={t.live} />
         <Button
           variant="outline"
-          className="h-10 px-3"
+          className="h-11 px-3"
           aria-pressed={chime.state === "on"}
           onClick={chime.toggle}
           disabled={chime.state === "unsupported"}
@@ -363,7 +363,7 @@ export function WaiterApp({
       {refreshFailed && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-warning bg-warning-tint px-3 py-2 text-sm">
           <span>{t.loadError}</span>
-          <Button variant="outline" className="h-9 px-3" onClick={() => void refetch()}>
+          <Button variant="outline" className="h-11 px-3" onClick={() => void refetch()}>
             <RotateCw strokeWidth={1.5} aria-hidden />
             {t.retry}
           </Button>

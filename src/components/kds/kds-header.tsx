@@ -103,7 +103,7 @@ export function KdsHeader({
               key={value}
               variant="ghost"
               aria-pressed={view === value}
-              className={cn("h-11 px-4 text-base", view === value && "bg-muted font-semibold")}
+              className={cn("h-12 px-4 text-base", view === value && "bg-muted font-semibold")}
               onClick={() => onViewChange(value)}
             >
               <Icon strokeWidth={1.5} aria-hidden />

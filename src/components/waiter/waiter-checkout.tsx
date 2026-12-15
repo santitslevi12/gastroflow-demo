@@ -228,9 +228,9 @@ export function CheckoutDialog({
           <>
             <div className="flex-1 overflow-y-auto">
               <Tabs value={mode} onValueChange={(value) => setMode(value as Mode)} className="border-b border-border p-4">
-                <TabsList className="h-11 w-full">
+                <TabsList className="w-full group-data-horizontal/tabs:h-12">
                   {(["full", "items", "equal"] as const).map((value) => (
-                    <TabsTrigger key={value} value={value} className="h-10">
+                    <TabsTrigger key={value} value={value} className="h-11">
                       {c.modes[value]}
                     </TabsTrigger>
                   ))}
@@ -268,7 +268,7 @@ export function CheckoutDialog({
 
               <div className="flex flex-col gap-3 border-b border-border p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="fee-waived" className="text-sm">
+                  <Label htmlFor="fee-waived" className="min-h-11 flex-1 text-sm">
                     {c.serviceFee} · {c.waive}
                   </Label>
                   <Switch id="fee-waived" checked={feeWaived} onCheckedChange={setFeeWaived} />
@@ -294,9 +294,9 @@ export function CheckoutDialog({
                       <Button
                         key={value}
                         type="button"
-                        variant={method === value ? "default" : "outline"}
+                        variant="outline"
                         aria-pressed={method === value}
-                        className="h-12"
+                        className={cn("h-12", method === value && "border-primary font-semibold ring-2 ring-primary")}
                         onClick={() => setMethod(value)}
                       >
                         {t.methods[value]}
@@ -410,12 +410,12 @@ function EqualSplit({
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{c.modes.equal}</span>
         {started ? (
-          <Button variant="outline" className="h-10 px-3" onClick={onRestart}>
+          <Button variant="outline" className="h-11 px-3" onClick={onRestart}>
             <RotateCw strokeWidth={1.5} aria-hidden />
             {c.restartSplit}
           </Button>
         ) : (
-          <Button variant="outline" className="h-10 px-3" onClick={onSelectAll}>
+          <Button variant="outline" className="h-11 px-3" onClick={onSelectAll}>
             {c.selectAll}
           </Button>
         )}
@@ -506,7 +506,7 @@ function Totals({
     return (
       <div role="alert" className="flex items-center justify-between gap-3 p-4 text-sm">
         <span>{error === "network" ? t.errors.network : t.errors[error]}</span>
-        <Button variant="outline" className="h-10 px-3" onClick={onRetry}>
+        <Button variant="outline" className="h-11 px-3" onClick={onRetry}>
           <RotateCw strokeWidth={1.5} aria-hidden />
           {c.retry}
         </Button>

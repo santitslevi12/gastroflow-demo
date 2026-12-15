@@ -35,7 +35,7 @@ export function MenuItemRow({
         onClick={() => onOpen(item.id)}
         className={cn(
           "flex w-full gap-4 py-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-          !item.isAvailable && "opacity-60",
+          !item.isAvailable && "text-muted-foreground",
         )}
       >
         <span className="flex min-w-0 flex-1 flex-col">

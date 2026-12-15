@@ -59,14 +59,14 @@ export function PaymentsList({
                   )}
                 </p>
               </div>
-              <Button asChild variant="outline" className="h-10 px-3">
+              <Button asChild variant="outline" className="h-11 px-3">
                 <Link href={handoverHref(slug, payment.id)} prefetch={false} target="_blank" rel="noopener">
                   <FileText strokeWidth={1.5} aria-hidden />
                   {t.payments.handover}
                 </Link>
               </Button>
               {!refunded && (
-                <Button variant="outline" className="h-10 px-3" disabled={busy} onClick={() => onRefund(payment)}>
+                <Button variant="outline" className="h-11 px-3" disabled={busy} onClick={() => onRefund(payment)}>
                   {t.payments.refund}
                 </Button>
               )}

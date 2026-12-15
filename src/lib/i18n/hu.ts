@@ -54,6 +54,13 @@ export const hu = {
   ui: {
     close: "Bezárás",
   },
+  /** Route-level loading/error boundaries (guest, staff login, waiter, KDS). */
+  routeStates: {
+    loading: "Betöltés…",
+    error: "Az oldalt nem sikerült betölteni.",
+    errorHint: "Ellenőrizd a kapcsolatot, és próbáld újra.",
+    retry: "Újra",
+  },
   kds: {
     title: { kitchen: "Konyhai kijelző", bar: "Pultos kijelző" },
     tableFallback: (number: number) => `Asztal ${number}`,

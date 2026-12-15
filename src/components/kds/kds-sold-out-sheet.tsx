@@ -31,7 +31,7 @@ export function KdsSoldOutSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="surface-kds w-full gap-0 sm:max-w-md" closeLabel={hu.ui.close}>
+      <SheetContent side="right" className="surface-kds w-full gap-0 sm:max-w-md [&_[data-slot=sheet-close]]:after:-inset-2.5" closeLabel={hu.ui.close}>
         <SheetHeader className="border-b border-border p-4 pr-12">
           <SheetTitle className="text-xl">{hu.kds.soldOut.title}</SheetTitle>
           <SheetDescription className="text-sm">{hu.kds.soldOut.description}</SheetDescription>

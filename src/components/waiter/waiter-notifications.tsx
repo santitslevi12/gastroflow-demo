@@ -106,7 +106,12 @@ export function NotificationDrawer({
                         {t.drawer.callReasons[call.reason]} · <span className="tabular-nums">{timeOf(call.createdAt)}</span>
                       </span>
                     </button>
-                    <Button className="h-11 px-4" disabled={busy} onClick={() => onResolve(call.id)}>
+                    <Button
+                      variant="outline"
+                      className="h-11 border-danger px-4 text-danger"
+                      disabled={busy}
+                      onClick={() => onResolve(call.id)}
+                    >
                       {t.drawer.resolve}
                     </Button>
                   </li>
@@ -145,7 +150,12 @@ export function NotificationDrawer({
                       <span className="mt-1 block text-sm font-medium tabular-nums">{formatHuf(order.totalHuf)}</span>
                     </button>
                     <div className="mt-2 flex gap-2">
-                      <Button className="h-11 flex-1" disabled={busy} onClick={() => onApprove(order.orderId)}>
+                      <Button
+                        variant="outline"
+                        className="h-11 flex-1 border-warning font-semibold"
+                        disabled={busy}
+                        onClick={() => onApprove(order.orderId)}
+                      >
                         {t.drawer.approve}
                       </Button>
                       <Button
@@ -185,7 +195,12 @@ export function NotificationDrawer({
                         <span className="tabular-nums">{timeOf(item.readyAt)}</span>
                       </span>
                     </button>
-                    <Button className="h-11 px-4" disabled={busy} onClick={() => onServed(item)}>
+                    <Button
+                      variant="outline"
+                      className="h-11 border-success px-4 text-success"
+                      disabled={busy}
+                      onClick={() => onServed(item)}
+                    >
                       {t.drawer.served}
                     </Button>
                   </li>

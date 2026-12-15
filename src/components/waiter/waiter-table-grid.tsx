@@ -57,7 +57,7 @@ export function TableGrid({
                 aria-checked={active}
                 onClick={() => onZone(option.value)}
                 className={cn(
-                  "h-10 rounded-md border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "h-11 rounded-md border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                   active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface hover:bg-muted",
                 )}
               >

@@ -32,7 +32,7 @@ export const huLanding = {
     unavailable: "A bemutató étterem jelenleg nem érhető el.",
   },
   wizard: {
-    title: "Új étterem létrehozása (SaaS teszt)",
+    title: "Új teszt-étterem létrehozása",
     description:
       "Saját, elkülönített teszt-étterem egy perc alatt: mintatételes étlap, egy asztal és egy adminisztrátor. Az 1-es asztalon a QR-rendelés már be van kapcsolva.",
     note: "Teszt-étterem, 24 óra után automatikusan törlődik.",

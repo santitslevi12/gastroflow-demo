@@ -172,7 +172,7 @@ export function WaiterPosSheet({
                     setQuery("");
                   }}
                   className={cn(
-                    "h-10 shrink-0 rounded-md border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    "h-11 shrink-0 rounded-md border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                     chip === option.value && query === ""
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border hover:bg-muted",
@@ -232,7 +232,7 @@ export function WaiterPosSheet({
                       <div className="flex items-center rounded-md border border-border">
                         <Button
                           variant="ghost"
-                          className="size-10 rounded-r-none"
+                          className="size-11 rounded-r-none"
                           aria-label={`${t.pos.decrease}: ${item.nameHu}`}
                           onClick={() => changeCart(setLineQuantity(cart, line.key, line.quantity - 1))}
                         >
@@ -241,7 +241,7 @@ export function WaiterPosSheet({
                         <span className="w-7 text-center text-sm font-medium tabular-nums">{line.quantity}</span>
                         <Button
                           variant="ghost"
-                          className="size-10 rounded-l-none"
+                          className="size-11 rounded-l-none"
                           aria-label={`${t.pos.increase}: ${item.nameHu}`}
                           onClick={() => changeCart(setLineQuantity(cart, line.key, line.quantity + 1))}
                         >
@@ -256,13 +256,13 @@ export function WaiterPosSheet({
             {(toggles.mainAfterStarter || toggles.dessertNow) && (
               <div className="flex flex-col gap-2 px-4 pb-2">
                 {toggles.mainAfterStarter && (
-                  <label className="flex items-center justify-between gap-3 text-sm">
+                  <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
                     {hu.guest.cart.mainAfterStarter}
                     <Switch checked={mainAfterStarter} onCheckedChange={(value) => { keyRef.current = null; setMainAfterStarter(value); }} />
                   </label>
                 )}
                 {toggles.dessertNow && (
-                  <label className="flex items-center justify-between gap-3 text-sm">
+                  <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
                     {hu.guest.cart.dessertNow}
                     <Switch checked={dessertNow} onCheckedChange={(value) => { keyRef.current = null; setDessertNow(value); }} />
                   </label>

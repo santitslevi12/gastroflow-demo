@@ -604,3 +604,38 @@ Admin dashboard, printable QR cards, demo hub, demo reset and the sandbox wizard
 4. Wizard: name → slug → PIN → final screen; "Admin belépés" with the PIN; scan the new QR, order, approve in the sandbox's waiter view. Korzó data never appears there.
 5. Admin (PIN 1111): Étlap / Asztalok & QR (QR dialog, PNG downloads, "QR-kártyák nyomtatása") / Személyzet / Beállítások / Áttekintés (Ma / Tegnap / Elmúlt 7 nap) / Eseménynapló (filters, "Régebbiek").
 6. KDS: switch to "Rendelésenként", reload → no "Oszlopok" flash.
+
+## UI audit — 2026-12-15
+
+### Built
+- Whole-app audit per `docs/phases/ui-audit.md` (guest, staff login, waiter, handover sheet, KDS + print ticket, admin + QR print, landing); fixes only for FAIL rows, no behavior or feature change.
+- Route loading/error boundaries added: guest `t/[qrToken]`, `staff/login`, `staff/waiter` (covers the handover page), `staff/kitchen` and `staff/bar` error. Shared in `src/components/ui/route-states.tsx`; strings in `hu.routeStates`.
+
+### Decisions (with reason)
+- **U1 Touch targets**: guest ≥ 44 px, KDS ≥ 48 px, PIN pad ≥ 56 px (unchanged, 64 px), and **every waiter control ≥ 44 px** (user decision: waiters use phones while walking). Sheet/dialog close buttons keep their 28 px look and get an invisible `::after` hit area (44 px; 48 px on the KDS sold-out sheet). Switch rows get a ≥ 44 px label.
+- **U2 One primary per view**: waiter per-row actions ("Felszolgálva", "Jóváhagyás", "Intézve") are outline buttons with a semantic border; "Új tétel felvétele" stays the single primary in the workspace.
+- **U3 Selected-state convention** (user decision): filled `bg-primary` for a selected chip/radio (zones, reasons, wizard step, overview range) is kept app-wide; only the checkout payment method uses outline + `border-primary ring-2`, because it sits next to the primary confirm button.
+- **U4 Contrast**: KDS `--danger`/`--destructive` `#dc2626` → `#f87171` (3.6:1 → ≥ 4.9:1 on cards and the destructive button). Focus rings at 50% now ≥ 3:1: KDS `--ring` `#e4e4e7`, guest `--ring` `#18181b` (user decision, neutral). The guest sold-out row is dimmed with `text-muted-foreground` instead of `opacity-60` (description was ~2.4:1).
+- **U5 Justified grep hits**: `from-/to-` hits are tw-animate `slide-in-from-*`/`slide-out-to-*` classes; `rounded-full` only on PIN dots, the live dot and the switch; raw hex outside `globals.css` only in the canvas PNG card (`lib/admin/qr-card.ts`, canvas cannot read CSS variables) and the print page background in `print-cards.tsx` (user decision: keep).
+- **U6 Copy**: wizard title "Új teszt-étterem létrehozása" (was "… (SaaS teszt)"), matching "Teszt-étterem, 24 óra után automatikusan törlődik."
+- **U7 TabsList height**: shadcn's `group-data-horizontal/tabs:h-8` overrode plain `h-*`, so the guest cart tabs and checkout tabs stayed 32 px; heights are now set with the same variant (`group-data-horizontal/tabs:h-14` / `h-12`).
+
+### Grep counts (before → after)
+- gradients 0 → 0; purple/violet/indigo/fuchsia 0 → 0; shadow-lg/xl/2xl 0 → 0; backdrop-blur 0 → 0; emoji 0 → 0; hardcoded UI strings 0 → 0.
+- `from-/via-/to-` 20 → 20 (all animation classes, justified); `rounded-xl+/full` 4 → 4 (justified); raw hex outside the token file 6 → 6 (justified, U5).
+
+### Deviations from CLAUDE.md
+- None.
+
+### Migrations added
+- None.
+
+### Known limitations / TODO for later phases
+- Browser checks ran on `next start` of the fresh build (port 3002), because another session's `next dev` held the folder's dev lock. With empty demo data the KDS ticket cards, late timer, undo toast, checkout dialog and handover page were checked by code and computed tokens, not rendered with live orders.
+- Guest route error boundary is Hungarian only (the language cookie is not available to a client error boundary).
+
+### How to verify manually
+1. Guest at 390 px: close buttons on the item/cart/call sheets react when tapped just outside the X; the cart tab bar is 56 px; sold-out rows are grey but readable; Tab shows a dark focus ring.
+2. Waiter at 390 px and 1280 px: the workspace has one filled button ("Új tétel felvétele"); ready/pending rows and the drawer use outline buttons; nothing is shorter than 44 px; checkout method selection shows a ring, not a filled button.
+3. KDS at 1024 × 768: view toggle 48 px; a late ticket timer and "Sztornó" text are light red; "Visszavonás" in the toast is 48 px tall; Tab shows a light ring.
+4. Throttle the network and navigate to the guest, login and waiter routes → skeletons; force a server error → Hungarian error with "Újra".

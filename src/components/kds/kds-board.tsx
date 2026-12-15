@@ -380,7 +380,11 @@ export function KdsBoard({
         <KdsPrintTicket station={station} items={printItems} printedAt={printJob.at} />
       ) : null}
 
-      <Toaster theme="dark" position="bottom-center" />
+      <Toaster
+        theme="dark"
+        position="bottom-center"
+        toastOptions={{ classNames: { toast: "cn-toast", actionButton: "!h-12 !px-4 !text-base" } }}
+      />
     </>
   );
 }

@@ -67,7 +67,7 @@ export function CartSheet(props: {
           onValueChange={(value) => props.onTabChange(value === "table" ? "table" : "cart")}
           className="flex min-h-0 flex-1 flex-col gap-0"
         >
-          <TabsList variant="line" className="h-14 w-full justify-start gap-2 rounded-none border-b border-border px-4 pr-14">
+          <TabsList variant="line" className="w-full justify-start group-data-horizontal/tabs:h-14 gap-2 rounded-none border-b border-border px-4 pr-14">
             {props.canOrder && (
               <TabsTrigger value="cart" className="h-11 flex-none px-2 text-base">
                 {t.cart.tabCart}

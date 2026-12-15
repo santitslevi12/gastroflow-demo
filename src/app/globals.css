@@ -119,7 +119,8 @@
   --destructive: #b91c1c;
   --border: #e7e5e0;
   --input: #e7e5e0;
-  --ring: #1b4332;
+  /* Neutral ring: the 50% focus ring keeps ≥ 3:1 on the warm surfaces (UI audit). */
+  --ring: #18181b;
   --success: #15803d;
   --success-tint: #f0fdf4;
   --warning: #b45309;
@@ -146,15 +147,17 @@
   --muted-foreground: #a1a1aa;
   --accent: #1f242b;
   --accent-foreground: #f4f4f5;
-  --destructive: #dc2626;
+  /* #f87171: ≥ 4.5:1 on #171a1f and on the destructive/20 button (UI audit). */
+  --destructive: #f87171;
   --border: #2a2f37;
   --input: #2a2f37;
-  --ring: #a1a1aa;
+  /* Light ring so the 50% focus ring keeps ≥ 3:1 on dark surfaces (UI audit). */
+  --ring: #e4e4e7;
   --success: #16a34a;
   --success-tint: #12261a;
   --warning: #d97706;
   --warning-tint: #2a1f0e;
-  --danger: #dc2626;
+  --danger: #f87171;
   --danger-tint: #2c1214;
 }
 

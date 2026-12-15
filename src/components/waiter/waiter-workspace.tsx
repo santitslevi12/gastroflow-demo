@@ -72,7 +72,7 @@ export function TableWorkspace({
   const [pinVisible, setPinVisible] = useState(false);
 
   const back = (
-    <Button variant="ghost" className="h-10 px-2 lg:hidden" onClick={onBack}>
+    <Button variant="ghost" className="h-11 px-2 lg:hidden" onClick={onBack}>
       <ArrowLeft strokeWidth={1.5} aria-hidden />
       {t.workspace.back}
     </Button>
@@ -137,7 +137,7 @@ export function TableWorkspace({
         </dl>
 
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor="qr-ordering" className="text-sm font-medium">
+          <label htmlFor="qr-ordering" className="flex min-h-11 flex-1 items-center text-sm font-medium">
             {t.workspace.qrOrdering}
           </label>
           <Switch
@@ -180,7 +180,12 @@ export function TableWorkspace({
           {workspace.pendingOrders.map((order) => (
             <div key={order.orderId} className="flex items-center gap-2">
               <span className="w-12 font-mono tabular-nums">{t.workspace.ticket(order.ticketNo)}</span>
-              <Button className="h-11 flex-1" disabled={busy} onClick={() => onApprove(order.orderId)}>
+              <Button
+                variant="outline"
+                className="h-11 flex-1 border-warning bg-surface font-semibold"
+                disabled={busy}
+                onClick={() => onApprove(order.orderId)}
+              >
                 {t.drawer.approve}
               </Button>
               <Button
@@ -238,7 +243,12 @@ export function TableWorkspace({
                         </p>
                       </div>
                       {status === "ready" ? (
-                        <Button className="h-11 px-3" disabled={busy} onClick={() => onServed(item)}>
+                        <Button
+                          variant="outline"
+                          className="h-11 border-success px-3 text-success"
+                          disabled={busy}
+                          onClick={() => onServed(item)}
+                        >
                           {t.workspace.served}
                         </Button>
                       ) : (
