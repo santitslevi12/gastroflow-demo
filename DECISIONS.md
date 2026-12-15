@@ -556,3 +556,50 @@ Overrides from the user: no plan-approval wait; `approve_order_tx` resets `fired
 6. Egyenlő osztás, all lines, 2 payers, Bankkártya → two payments → open 0 → "Asztal lezárása" closes the table.
 7. While paying, "Új tétel felvétele" still works; closing is refused until the new items are paid.
 8. QR on → Átültetés dialog shows "Vidd át a QR-táblát."
+
+## Phase 5 — 2026-12-15
+
+Admin dashboard, printable QR cards, demo hub, demo reset and the sandbox wizard. Built in three reviewed steps (commits `phase-5 step 1`, `phase-5 step 2`, then this one).
+
+### Decisions (with reason)
+- **D1 Modifier groups/options are hard-deleted** (user decision). They are never referenced by FK; order items keep jsonb snapshots. Categories, items, tables and staff stay soft-deleted (`is_active`).
+- **D2 Group delete is atomic**: `delete_modifier_group_tx` (0007) deletes options and group in one transaction, tenant-checked; a test injects a failure after the options delete and proves both survive.
+- **D3 Option price rule per option**: an option is rejected if item price + delta ≤ 0; `create_order_tx` still checks the full unit price.
+- **D4 Reactivating a staff member requires a new PIN**: stored PINs are hashed, so uniqueness against current colleagues can only be checked on a fresh PIN.
+- **D5 Role changes revoke the member's sessions** (as deactivation and PIN changes do). An admin cannot deactivate or demote themself; the last active admin cannot be removed.
+- **D6 `is_demo` / `expires_at` are not writable by any admin path**: the settings schema is `.strict()` without them and the update lists its columns; tested via the action.
+- **D7 KDS view preference in a cookie** (`gf_kds_view_<station>`, 1 year, Lax): the server renders the stored view on the first frame (fixes the Phase 3 "Oszlopok" flash); an old localStorage value is migrated once.
+- **D8 Business day in TS** (`src/lib/time/business-day.ts`, Intl wall-clock math, DST-tested); SQL receives plain instants.
+- **D9 Overview KPIs in one read-only RPC** (`admin_overview_stats`): revenue counts completed payments only; prep = started→ready, wait = fired→ready, cancelled items excluded; top items exclude rejected/pending orders.
+- **D10 Event log keyset pagination** on `(created_at, id)` with forward paging only; separate index migration `0008` because 0007 was already applied. Invalid URL filters are dropped, not errors. A test parses every migration so a new event type cannot ship without a Hungarian label.
+- **D11 QR cards**: 10 × 10 cm, QR 55 mm, level H; PNG at 1181 px (300 dpi) drawn on canvas; the card uses a margin-free QR (the white card is the quiet zone), the plain PNG keeps a 4-module quiet zone. Print sheet: 2 × 2 on A4, crop marks only in the margins.
+- **D12 Demo purge mechanism** (user requirement): `prevent_order_events_mutation` allows a direct DELETE only when the transaction-local setting `gastroflow.demo_purge` equals the row's `restaurant_id` AND that restaurant has `is_demo = true`. UPDATE and TRUNCATE always fail; the FK-cascade rule is unchanged. The flag is set only inside `reset_demo_tenant_tx` with `set_config(..., true)` and cleared right after the purge. Tested: production tenant with its own flag, demo without flag, demo with another tenant's flag, UPDATE/TRUNCATE, transaction-locality, whole-tenant cascade.
+- **D13 Full seed restore on reset** (user decision): settings, seed staff (PINs restored), the 8 seed tables (existing QR tokens kept, so printed boards keep working), menu (seed rows upserted and made available, non-seed rows deactivated, modifiers replaced). Table 1 reopened with QR ordering on, `session_opened` + `demo_reset` system events.
+- **D14 Live staff logins survive a reset** (user decision); only revoked/expired session rows are purged; non-seed staff are deactivated and logged out.
+- **D15 One seed source**: `src/lib/demo/korzo-seed.ts` holds the Korzó data used by both `npm run db:seed` and the reset; `seed-json.ts` builds the jsonb that `demo_restore_seed` applies (also used for sandboxes). PIN hashes and QR tokens are produced in Node, never in SQL.
+- **D16 No client-supplied restaurant identifier** in the demo actions: Korzó is resolved only by `DEMO_RESTAURANT_SLUG` and must be `is_demo`; reset input is an empty strict object, quick login `{ role }` strict; tests prove extra fields (`slug`, `restaurantId`, `restaurant_id`, …) are rejected with no cookie and no reset.
+- **D17 Sandbox wizard**: server-generated restaurant id, advisory lock + global cap 25 (`GF_SANDBOX_CAP`), slug unique (`GF_SLUG_TAKEN`) and not reserved, trivial PINs rejected, 3 per hour per IP, `expires_at = now() + 24h`, waiter_approval, 4 categories × 2 items, 1 table opened with QR ordering. Expired sandboxes are purged lazily on landing load, on reset and before each creation.
+- **D18 Rate limits**: reset 5 / 10 min per IP; quick login 30 / 10 min per IP (counting buckets via `check_rate_limit`).
+- **D19 PIN rules shared**: `src/lib/validation/pin-rules.ts` (pure) is used by `auth/pin.ts` and the wizard, so client hints match server checks.
+- **D20 Cancel label is "Mégse"** everywhere (user correction); `tests/lib/i18n/wording.test.ts` forbids "Mégsem" in `src/lib/i18n`.
+- **D21 Landing page in a `(landing)` route group** so its loading/error states do not apply to other routes; rendered dynamically (live QR, lazy purge).
+
+### Deviations from CLAUDE.md
+- None. Notes: the step-1 plan listed four admin service test files; the tests are in `tests/lib/services/admin.test.ts` and `tests/lib/validation/admin.test.ts`. The demo migration became `0009` (plan said `0008`).
+
+### Migrations added
+- `0007_admin.sql` (`admin_overview_stats`, `delete_modifier_group_tx`), `0008_event_log_index.sql`, `0009_demo.sql` (trigger replaced, `demo_restore_seed`, `demo_open_seed_table`, `purge_expired_sandboxes`, `reset_demo_tenant_tx`, `create_sandbox_tenant_tx`). All service_role only and in the lockdown discovery list.
+
+### Known limitations / TODO for later phases
+- Print layout checked by measuring the rendered sheet (100 mm cards, 55 mm QR), not on a physical printer.
+- Event log pages forward only ("Régebbiek" / back to newest).
+- The landing reset is open to any visitor (rate limited); acceptable for the demo project only.
+- Browser checks during development ran against another session's dev server on :3000 serving the same working tree.
+
+### How to verify manually
+1. `npm run db:migrate` → "Nothing to apply"; `npm run db:seed`.
+2. `/` → scan the Table 1 QR with a phone, order; click "Pincér" → approve; "Konyha" shows the ticket.
+3. "Demó adatok visszaállítása" → confirm → orders gone, Table 1 open with QR ordering, logged-in staff still logged in.
+4. Wizard: name → slug → PIN → final screen; "Admin belépés" with the PIN; scan the new QR, order, approve in the sandbox's waiter view. Korzó data never appears there.
+5. Admin (PIN 1111): Étlap / Asztalok & QR (QR dialog, PNG downloads, "QR-kártyák nyomtatása") / Személyzet / Beállítások / Áttekintés (Ma / Tegnap / Elmúlt 7 nap) / Eseménynapló (filters, "Régebbiek").
+6. KDS: switch to "Rendelésenként", reload → no "Oszlopok" flash.

@@ -51,3 +51,18 @@ export async function releaseFailureSlot(key: string, windowSeconds: number): Pr
   });
   if (error) throw new Error(`release_rate_limit_attempt failed: ${error.message}`);
 }
+
+/**
+ * Counting bucket (every call counts, success or not): demo reset, sandbox
+ * creation, quick login. Atomic upsert in `check_rate_limit`.
+ */
+export async function consumeRateLimit(key: string, max: number, windowSeconds: number): Promise<RateLimitResult> {
+  const { data, error } = await getAdminClient().rpc("check_rate_limit", {
+    p_key: key,
+    p_max: max,
+    p_window_seconds: windowSeconds,
+  });
+  if (error) throw new Error(`check_rate_limit failed: ${error.message}`);
+  if (data === true) return { allowed: true, retryAfterSeconds: 0 };
+  return { allowed: false, retryAfterSeconds: await retryAfterSeconds(key, windowSeconds) };
+}

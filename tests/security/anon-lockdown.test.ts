@@ -81,6 +81,11 @@ describe("catalog discovery", () => {
       "refund_payment_tx",
       "admin_overview_stats",
       "delete_modifier_group_tx",
+      "demo_restore_seed",
+      "demo_open_seed_table",
+      "purge_expired_sandboxes",
+      "reset_demo_tenant_tx",
+      "create_sandbox_tenant_tx",
     ]) {
       expect(functions).toContain(fn);
     }
@@ -330,6 +335,43 @@ describe("publishable key vs RPCs", () => {
       expect(await sql`select 1 from public.modifier_options where group_id = ${group.id}`).toHaveLength(1);
     } finally {
       await sql`delete from public.restaurants where id = ${restaurant.id}`;
+    }
+  });
+
+  it("cannot reset a demo tenant, create a sandbox or purge sandboxes", async () => {
+    const [demo] = await sql<{ id: string }[]>`
+      insert into public.restaurants (slug, name, is_demo) values (${`gf-anon-demo-${randomSuffix()}`}, 'Anon Demo', true) returning id
+    `;
+    const [expired] = await sql<{ id: string }[]>`
+      insert into public.restaurants (slug, name, is_demo, expires_at)
+      values (${`gf-anon-exp-${randomSuffix()}`}, 'Anon Lejárt', true, now() - interval '1 minute') returning id
+    `;
+    const sandboxSlug = `gf-anon-sbx-${randomSuffix()}`;
+    try {
+      const seed = { restaurant: { name: "X" }, staff: [], tables: [], categories: [], items: [], groups: [], options: [], session: {} };
+      const calls = [
+        anon.rpc("reset_demo_tenant_tx", { p_restaurant_id: demo.id, p_seed: seed }),
+        anon.rpc("demo_restore_seed", { p_restaurant_id: demo.id, p_seed: seed }),
+        anon.rpc("demo_open_seed_table", { p_restaurant_id: demo.id, p_seed: seed }),
+        anon.rpc("purge_expired_sandboxes", {}),
+        anon.rpc("create_sandbox_tenant_tx", {
+          p_restaurant_id: randomUUID(),
+          p_slug: sandboxSlug,
+          p_seed: seed,
+          p_ttl_hours: 24,
+          p_cap: 25,
+        }),
+      ];
+      for (const { data, error } of await Promise.all(calls)) {
+        expect(error).not.toBeNull();
+        expect(data).toBeNull();
+      }
+      expect(await sql`select 1 from public.restaurants where id = ${expired.id}`).toHaveLength(1);
+      expect(await sql`select 1 from public.restaurants where slug = ${sandboxSlug}`).toHaveLength(0);
+      const [row] = await sql<{ name: string }[]>`select name from public.restaurants where id = ${demo.id}`;
+      expect(row.name).toBe("Anon Demo");
+    } finally {
+      await sql`delete from public.restaurants where id in ${sql([demo.id, expired.id])}`;
     }
   });
 

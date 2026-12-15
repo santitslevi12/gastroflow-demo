@@ -1,6 +1,9 @@
 import "server-only";
 
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import { isPinFormat } from "@/lib/validation/pin-rules";
+
+export { isPinFormat, isTrivialPin } from "@/lib/validation/pin-rules";
 
 /**
  * Staff PIN hashing (CLAUDE.md §3.4): Node's built-in scrypt, per-user random
@@ -20,8 +23,6 @@ const MAX_N = 1 << 17;
 const MAX_R = 16;
 const MAX_P = 4;
 
-const PIN_PATTERN = /^[0-9]{4}$/;
-
 function scrypt(password: string, salt: Buffer, keyLength: number, options: ScryptOptions): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scryptCallback(password, salt, keyLength, options, (error, derivedKey) => {
@@ -35,24 +36,6 @@ function scryptOptions(n: number, r: number, p: number): ScryptOptions {
   // scrypt needs ~128*N*r bytes; Node's default maxmem (32 MiB) is too small
   // for the larger parameters a stored hash may legally carry, so size it.
   return { N: n, r, p, maxmem: 256 * n * r + 1024 * 1024 };
-}
-
-/** True for exactly four ASCII digits. */
-export function isPinFormat(pin: string): boolean {
-  return PIN_PATTERN.test(pin);
-}
-
-/**
- * Trivial PINs are rejected for real tenants (the demo seed is exempt):
- * all-same digits (`0000`, `7777`) and ascending/descending runs
- * (`1234`, `0123`, `4321`, `9876`).
- */
-export function isTrivialPin(pin: string): boolean {
-  if (!isPinFormat(pin)) return false;
-  const digits = [...pin].map(Number);
-  if (digits.every((digit) => digit === digits[0])) return true;
-  const steps = digits.slice(1).map((digit, index) => digit - digits[index]);
-  return steps.every((step) => step === 1) || steps.every((step) => step === -1);
 }
 
 export async function hashPin(pin: string): Promise<string> {
