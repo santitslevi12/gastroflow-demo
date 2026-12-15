@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { isEventType, type EventType } from "@/lib/admin/event-types";
+import { isBusinessDate } from "@/lib/time/business-day";
 import { ALLERGEN_CODES } from "@/lib/i18n/allergens";
 
 /**
@@ -175,3 +177,48 @@ export type TableInput = z.infer<typeof tableInputSchema>;
 export type StaffCreateInput = z.infer<typeof staffCreateInputSchema>;
 export type StaffUpdateInput = z.infer<typeof staffUpdateInputSchema>;
 export type SettingsInput = z.infer<typeof settingsInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Event log query (URL search params). Invalid values are dropped, not errors:
+// a hand-edited URL simply shows the unfiltered log.
+// ---------------------------------------------------------------------------
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+
+export interface EventLogQuery {
+  date: string | null;
+  type: EventType | null;
+  staffId: string | null;
+  cursor: { createdAt: string; id: string } | null;
+}
+
+function single(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function parseEventLogQuery(params: Record<string, string | string[] | undefined>): EventLogQuery {
+  const date = single(params.date);
+  const type = single(params.type);
+  const staff = single(params.staff);
+  const cursor = single(params.c);
+  let parsedCursor: EventLogQuery["cursor"] = null;
+  if (cursor) {
+    const separator = cursor.lastIndexOf("~");
+    const createdAt = cursor.slice(0, separator);
+    const id = cursor.slice(separator + 1);
+    if (separator > 0 && TIMESTAMP_RE.test(createdAt) && !Number.isNaN(Date.parse(createdAt)) && UUID_RE.test(id)) {
+      parsedCursor = { createdAt, id: id.toLowerCase() };
+    }
+  }
+  return {
+    date: isBusinessDate(date) ? date : null,
+    type: isEventType(type) ? type : null,
+    staffId: staff && UUID_RE.test(staff) ? staff.toLowerCase() : null,
+    cursor: parsedCursor,
+  };
+}
+
+export function serializeEventCursor(createdAt: string, id: string): string {
+  return `${createdAt}~${id}`;
+}

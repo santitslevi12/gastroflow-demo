@@ -1,6 +1,7 @@
 "use client";
 
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, Plus, Printer, RefreshCw, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { cn } from "cn";
 import {
@@ -13,8 +14,11 @@ import {
   useAdminMutation,
 } from "@/components/admin/form";
 import { FormDialog } from "@/components/admin/form-dialog";
+import { TableQrButton } from "@/components/admin/table-qr";
 import { Button } from "@/components/ui/button";
 import { deactivateTableAction, regenerateQrAction, saveTableAction } from "@/lib/actions/admin";
+import { guestTableUrl } from "@/lib/admin/qr-card";
+import { tableLabel } from "@/lib/admin/table-label";
 import type { AdminResult, AdminSaveResult, AdminTable } from "@/lib/admin/types";
 import { hu } from "@/lib/i18n/hu";
 
@@ -27,9 +31,6 @@ type Dialog =
   | { kind: "regenerate"; table: AdminTable }
   | null;
 
-export function tableLabel(table: Pick<AdminTable, "label" | "number">): string {
-  return table.label ?? t.tables.fallbackLabel(table.number);
-}
 
 function nextFreeNumber(tables: AdminTable[]): number {
   const used = new Set(tables.map((table) => table.number));
@@ -126,7 +127,17 @@ function TableDialogs({
   );
 }
 
-export function TablesEditor({ slug, tables }: { slug: string; tables: AdminTable[] }) {
+export function TablesEditor({
+  slug,
+  tables,
+  appUrl,
+  restaurantName,
+}: {
+  slug: string;
+  tables: AdminTable[];
+  appUrl: string;
+  restaurantName: string;
+}) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [dialogKey, setDialogKey] = useState(0);
   const open = (next: Exclude<Dialog, null>) => {
@@ -136,10 +147,16 @@ export function TablesEditor({ slug, tables }: { slug: string; tables: AdminTabl
 
   return (
     <>
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Button className="h-10" onClick={() => open({ kind: "create" })}>
           <Plus strokeWidth={1.5} aria-hidden />
           {t.tables.add}
+        </Button>
+        <Button variant="outline" className="h-10" asChild>
+          <Link href={`/r/${slug}/admin/tables/print`}>
+            <Printer strokeWidth={1.5} aria-hidden />
+            {t.tables.printCards}
+          </Link>
         </Button>
       </div>
 
@@ -173,6 +190,11 @@ export function TablesEditor({ slug, tables }: { slug: string; tables: AdminTabl
                 </Button>
                 {table.isActive ? (
                   <>
+                    <TableQrButton
+                      url={guestTableUrl(appUrl, slug, table.qrToken)}
+                      tableLabel={tableLabel(table)}
+                      restaurantName={restaurantName}
+                    />
                     <Button variant="outline" className="h-9" onClick={() => open({ kind: "regenerate", table })}>
                       <RefreshCw strokeWidth={1.5} aria-hidden />
                       {t.tables.regenerate}

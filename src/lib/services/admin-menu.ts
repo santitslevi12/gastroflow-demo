@@ -3,6 +3,7 @@ import "server-only";
 import type { AdminCategory, AdminGroup, AdminMenuItem, AdminOption, AdminResult, AdminSaveResult } from "@/lib/admin/types";
 import { isAllergenCode, type AllergenCode } from "@/lib/i18n/allergens";
 import { emitSync } from "@/lib/realtime/emit";
+import { gfCodeOf } from "@/lib/services/errors";
 import { kdsTopic, menuTopic } from "@/lib/realtime/topics";
 import { getAdminClient } from "@/lib/supabase/admin";
 import type {
@@ -341,18 +342,19 @@ export async function saveModifierGroup(restaurantId: string, input: ModifierGro
   return result;
 }
 
-/** Hard delete: options first, then the group (both tenant-scoped). */
+/**
+ * Hard delete of a group and its options in one transaction
+ * (`delete_modifier_group_tx`, tenant-checked): all or nothing.
+ */
 export async function deleteModifierGroup(restaurantId: string, groupId: string): Promise<AdminResult> {
-  if (!(await exists("modifier_groups", restaurantId, groupId))) return { ok: false, code: "not_found" };
-  const db = getAdminClient();
-  const { error: optionError } = await db
-    .from("modifier_options")
-    .delete()
-    .eq("restaurant_id", restaurantId)
-    .eq("group_id", groupId);
-  if (optionError) throw new Error(`deleteModifierGroup failed: ${optionError.message}`);
-  const { error } = await db.from("modifier_groups").delete().eq("restaurant_id", restaurantId).eq("id", groupId);
-  if (error) throw new Error(`deleteModifierGroup failed: ${error.message}`);
+  const { error } = await getAdminClient().rpc("delete_modifier_group_tx", {
+    p_restaurant_id: restaurantId,
+    p_group_id: groupId,
+  });
+  if (error) {
+    if (gfCodeOf(error.message) === "GF_NOT_FOUND") return { ok: false, code: "not_found" };
+    throw new Error(`deleteModifierGroup failed: ${error.message}`);
+  }
   await pingMenu(restaurantId);
   return { ok: true };
 }

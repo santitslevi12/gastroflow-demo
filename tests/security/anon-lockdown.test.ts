@@ -79,6 +79,8 @@ describe("catalog discovery", () => {
       "session_item_balances",
       "create_payment_tx",
       "refund_payment_tx",
+      "admin_overview_stats",
+      "delete_modifier_group_tx",
     ]) {
       expect(functions).toContain(fn);
     }
@@ -292,6 +294,43 @@ describe("publishable key vs RPCs", () => {
     }
     const rows = await sql`select 1 from public.payments where table_session_id = ${sessionId}`;
     expect(rows.length).toBe(0);
+  });
+
+  it("cannot call the admin RPCs with real ids (no stats leak, no group is deleted)", async () => {
+    const [restaurant] = await sql<{ id: string }[]>`
+      insert into public.restaurants (slug, name) values (${`gf-anon-admin-${randomSuffix()}`}, 'Anon Admin') returning id
+    `;
+    try {
+      const [category] = await sql<{ id: string }[]>`
+        insert into public.categories (restaurant_id, name_hu, station, default_course)
+        values (${restaurant.id}, 'Főételek', 'kitchen', 'main') returning id
+      `;
+      const [item] = await sql<{ id: string }[]>`
+        insert into public.menu_items (restaurant_id, category_id, name_hu, price_huf, vat_rate)
+        values (${restaurant.id}, ${category.id}, 'Pörkölt', 3990, 5) returning id
+      `;
+      const [group] = await sql<{ id: string }[]>`
+        insert into public.modifier_groups (restaurant_id, menu_item_id, name_hu) values (${restaurant.id}, ${item.id}, 'Köret') returning id
+      `;
+      await sql`insert into public.modifier_options (restaurant_id, group_id, label_hu) values (${restaurant.id}, ${group.id}, 'Galuska')`;
+
+      const calls = [
+        anon.rpc("admin_overview_stats", {
+          p_restaurant_id: restaurant.id,
+          p_from: new Date(Date.now() - 86_400_000).toISOString(),
+          p_to: new Date().toISOString(),
+        }),
+        anon.rpc("delete_modifier_group_tx", { p_restaurant_id: restaurant.id, p_group_id: group.id }),
+      ];
+      for (const { data, error } of await Promise.all(calls)) {
+        expect(error).not.toBeNull();
+        expect(data).toBeNull();
+      }
+      expect(await sql`select 1 from public.modifier_groups where id = ${group.id}`).toHaveLength(1);
+      expect(await sql`select 1 from public.modifier_options where group_id = ${group.id}`).toHaveLength(1);
+    } finally {
+      await sql`delete from public.restaurants where id = ${restaurant.id}`;
+    }
   });
 
   it.each(functions)("cannot call public.%s", async (fn) => {

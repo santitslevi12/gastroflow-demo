@@ -157,7 +157,7 @@ export const hu = {
       },
       submit: "Sztornó rögzítése",
       submitting: "Rögzítés…",
-      cancel: "Mégsem",
+      cancel: "Mégse",
       done: (count: number, name: string) => `Sztornózva: ${count} × ${name}`,
     },
     soldOut: {
@@ -241,7 +241,7 @@ export const hu = {
       qrBoardHint: "Tedd az asztalra a QR-táblát; a vendégek telefonról rendelnek.",
       opened: (table: string) => `${table} megnyitva.`,
       alreadyOpen: "Az asztal már nyitva van.",
-      cancel: "Mégsem",
+      cancel: "Mégse",
     },
     workspace: {
       back: "Vissza az asztalokhoz",
@@ -292,7 +292,7 @@ export const hu = {
       done: (table: string) => `Átültetve: ${table}.`,
       qrReminder: "Vidd át az új asztal QR-tábláját; a régi tábla már nem mutatja ezt az asztalt.",
       qrDialogReminder: "Vidd át a QR-táblát.",
-      cancel: "Mégsem",
+      cancel: "Mégse",
     },
     reject: {
       title: (ticket: number) => `Rendelés elutasítása · #${ticket}`,
@@ -306,7 +306,7 @@ export const hu = {
         other: "Egyéb",
       },
       submit: "Elutasítás",
-      cancel: "Mégsem",
+      cancel: "Mégse",
       done: (ticket: number) => `#${ticket} elutasítva.`,
     },
     approved: (ticket: number) => `#${ticket} jóváhagyva.`,
@@ -315,7 +315,7 @@ export const hu = {
       description: "Lezárás után az asztal szabad lesz, a vendégek telefonjai csak az étlapot látják.",
       qrReminder: "Vidd vissza a QR-táblát.",
       confirm: "Asztal lezárása",
-      cancel: "Mégsem",
+      cancel: "Mégse",
       done: (table: string) => `${table} lezárva.`,
     },
     pos: {
@@ -336,7 +336,7 @@ export const hu = {
       submitting: "Rögzítés…",
       sent: (ticket: number) => `Rendelés rögzítve (#${ticket}).`,
       added: (name: string) => `Hozzáadva: ${name}`,
-      cancel: "Mégsem",
+      cancel: "Mégse",
     },
     errors: {
       unauthorized: "A munkamenet lejárt. Jelentkezz be újra.",
@@ -428,7 +428,7 @@ export const hu = {
         other: "Egyéb",
       },
       refundSubmit: "Visszatérítés",
-      cancel: "Mégsem",
+      cancel: "Mégse",
       refundDone: "Fizetés visszatérítve.",
     },
   },

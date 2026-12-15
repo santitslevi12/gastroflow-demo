@@ -26,10 +26,12 @@ export default async function AdminLayout({ params, children }: LayoutProps<"/r/
   const logout = staffLogoutAction.bind(null, restaurant.slug);
 
   return (
-    <div className="surface-staff flex min-h-screen flex-1 bg-background text-foreground">
-      <AdminSidebar slug={restaurant.slug} restaurantName={restaurant.name} />
+    <div className="surface-staff flex min-h-screen flex-1 bg-background text-foreground print:block print:min-h-0 print:bg-white">
+      <div className="contents print:hidden">
+        <AdminSidebar slug={restaurant.slug} restaurantName={restaurant.name} />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2.5 print:hidden">
           <div className="flex min-w-0 items-center gap-3">
             <AdminMobileNav slug={restaurant.slug} restaurantName={restaurant.name} />
             <p className="truncate text-sm font-semibold xl:hidden">{restaurant.name}</p>
@@ -58,7 +60,7 @@ export default async function AdminLayout({ params, children }: LayoutProps<"/r/
             </form>
           </div>
         </header>
-        <main className="flex flex-1 flex-col gap-4 p-4 lg:p-6">{children}</main>
+        <main className="flex flex-1 flex-col gap-4 p-4 lg:p-6 print:block print:p-0">{children}</main>
       </div>
       <Toaster position="top-center" />
     </div>
