@@ -21,7 +21,7 @@ import type { KdsActionCode, KdsActionResult, KdsItem, KdsSnapshot, KdsStation, 
 import { useChime } from "@/lib/kds/use-chime";
 import { useNow } from "@/lib/kds/use-now";
 import { useWakeLock } from "@/lib/kds/use-wake-lock";
-import { DEFAULT_KDS_VIEW, readKdsView, subscribeKdsView, writeKdsView } from "@/lib/kds/view-pref";
+import { readKdsView, subscribeKdsView, writeKdsView, type KdsView } from "@/lib/kds/view-pref";
 import { useLiveSync } from "@/lib/realtime/use-live-sync";
 
 const UNDO_TOAST_MS = 5_000;
@@ -48,6 +48,7 @@ export function KdsBoard({
   kdsTopic,
   menuTopic,
   initial,
+  initialView,
   logoutAction,
 }: {
   slug: string;
@@ -59,6 +60,8 @@ export function KdsBoard({
   kdsTopic: string;
   menuTopic: string;
   initial: KdsSnapshot;
+  /** The stored view read from the cookie on the server (no first-frame flash). */
+  initialView: KdsView;
   logoutAction: () => Promise<void>;
 }) {
   const [snapshot, setSnapshot] = useState(initial);
@@ -73,7 +76,7 @@ export function KdsBoard({
   const now = useNow();
   const chime = useChime();
   const wakeLock = useWakeLock();
-  const view = useSyncExternalStore(subscribeKdsView, () => readKdsView(station), () => DEFAULT_KDS_VIEW);
+  const view = useSyncExternalStore(subscribeKdsView, () => readKdsView(station), () => initialView);
 
   const trackerRef = useRef<NewItemTracker | null>(null);
   const initialItems = useRef(initial.items);

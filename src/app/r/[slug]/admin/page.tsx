@@ -1,16 +1,17 @@
-import type { Metadata } from "next";
-import { StaffShell } from "@/components/staff/staff-shell";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { requireStaff } from "@/lib/auth/guards";
 import { SURFACE_ROLES } from "@/lib/auth/roles";
 import { hu } from "@/lib/i18n/hu";
 
-export const metadata: Metadata = {
-  title: `${hu.roles.admin} · ${hu.app.name}`,
-  robots: { index: false, follow: false },
-};
+const t = hu.admin.overview;
 
-export default async function AdminPage({ params }: PageProps<"/r/[slug]/admin">) {
+export default async function AdminOverviewPage({ params }: PageProps<"/r/[slug]/admin">) {
   const { slug } = await params;
-  const identity = await requireStaff({ slug, roles: SURFACE_ROLES.admin });
-  return <StaffShell identity={identity} surface="admin" />;
+  await requireStaff({ slug, roles: SURFACE_ROLES.admin });
+  return (
+    <>
+      <AdminPageHeader title={t.title} />
+      <p className="text-sm text-muted-foreground">{t.placeholder}</p>
+    </>
+  );
 }

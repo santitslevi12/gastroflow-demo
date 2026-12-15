@@ -1,5 +1,8 @@
 // Hungarian UI dictionary (staff/admin are Hungarian-only; guest also has en.ts later).
+import { huAdmin } from "./hu-admin";
+
 export const hu = {
+  admin: huAdmin,
   app: {
     name: "GastroFlow",
     description: "Rendelésfelvétel, konyhai kijelző és fizetési segéd vendéglátóhelyeknek.",
