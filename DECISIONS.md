@@ -583,12 +583,13 @@ Admin dashboard, printable QR cards, demo hub, demo reset and the sandbox wizard
 - **D19 PIN rules shared**: `src/lib/validation/pin-rules.ts` (pure) is used by `auth/pin.ts` and the wizard, so client hints match server checks.
 - **D20 Cancel label is "Mégse"** everywhere (user correction); `tests/lib/i18n/wording.test.ts` forbids "Mégsem" in `src/lib/i18n`.
 - **D21 Landing page in a `(landing)` route group** so its loading/error states do not apply to other routes; rendered dynamically (live QR, lazy purge).
+- **D22 Seed helpers guard themselves** (follow-up, `0010_demo_guards.sql`): `demo_restore_seed` and `demo_open_seed_table` check `is_demo` as their first step (`GF_NOT_DEMO`; unknown id → `GF_NOT_FOUND`), so a direct call with the service key cannot overwrite a production tenant's staff, tables or menu. `demo_restore_seed` keeps its null-argument check first. Bodies are otherwise copied unchanged from 0009 (applied migrations are never edited). `tests/db/demo-guards.test.ts` calls each helper directly on a non-demo tenant and asserts the error and an unchanged snapshot of settings, staff and sessions, tables, categories, items, modifiers, table sessions and events.
 
 ### Deviations from CLAUDE.md
 - None. Notes: the step-1 plan listed four admin service test files; the tests are in `tests/lib/services/admin.test.ts` and `tests/lib/validation/admin.test.ts`. The demo migration became `0009` (plan said `0008`).
 
 ### Migrations added
-- `0007_admin.sql` (`admin_overview_stats`, `delete_modifier_group_tx`), `0008_event_log_index.sql`, `0009_demo.sql` (trigger replaced, `demo_restore_seed`, `demo_open_seed_table`, `purge_expired_sandboxes`, `reset_demo_tenant_tx`, `create_sandbox_tenant_tx`). All service_role only and in the lockdown discovery list.
+- `0007_admin.sql` (`admin_overview_stats`, `delete_modifier_group_tx`), `0008_event_log_index.sql`, `0009_demo.sql` (trigger replaced, `demo_restore_seed`, `demo_open_seed_table`, `purge_expired_sandboxes`, `reset_demo_tenant_tx`, `create_sandbox_tenant_tx`), `0010_demo_guards.sql` (`is_demo` guard in `demo_restore_seed` and `demo_open_seed_table`). All service_role only and in the lockdown discovery list.
 
 ### Known limitations / TODO for later phases
 - Print layout checked by measuring the rendered sheet (100 mm cards, 55 mm QR), not on a physical printer.
