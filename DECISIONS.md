@@ -487,3 +487,72 @@ Overrides from the user: no plan-approval wait; `approve_order_tx` resets `fired
 6. Átültetés to a free table; occupied tables are not offered and are refused server-side.
 7. QR switch off → the guest phone falls back to browse-only within 15 s.
 8. Phone width (375 px): grid and workspace switch views with "Vissza az asztalokhoz".
+
+## Phase 4B — 2026-12-15
+
+### Decisions (approved in plan review; D6 revised by the user)
+- **D1 Who computes.** `src/lib/money/calculator.ts` is the only place that does money math. The service builds the quote from DB state (client sends only the selection, method, fee waiver, tip) and passes the resulting rows to `create_payment_tx`, which re-checks every invariant under row locks: allocation ≤ open, items gross = Σ allocations, fee = roundHalfUp(items × restaurant bp, 10 000) or 0 if waived, rounding per the cash table (card/SZÉP: 0), total = items + fee + tip + rounding, and the VAT breakdown recomputed in SQL and compared by equality. Any mismatch → `GF_PAYMENT_MISMATCH`.
+- **D2 Confirmed amount.** The client sends `expectedTotalHuf` (the amount on the button). If the fresh server quote differs → `stale`, the modal refreshes ("Időközben módosult — frissítettük."). The waiter always collects exactly what was shown.
+- **D3 Equal split state** lives in client React state `{itemIds, N, k, T}`. The server never trusts T blindly: before payer k it checks that the current open amount O of the selected lines equals T − (k−1)·floor(T/N), else `split_stale` ("Osztás újrakezdése").
+- **D4 Fee per payment.** The service fee is computed on each payment's own items gross. Split payments can therefore differ by ±1 Ft per payer from a single full-table payment (example b: 801 vs 800). Simple, auditable per payment, identical across all split modes.
+- **D5 Itemized mode.** Amount for quantity q = min(q × unit, open); stepper max = ceil(open / unit), so lines partly paid via equal split can still be settled by item.
+- **D6 Session status (revised).** The first payment sets the session to `paying`. In `paying`, `create_order_tx` (replaced in 0006, same signature) still accepts `source = 'waiter'` orders (status `active`); guest QR orders stay blocked (`GF_SESSION_NOT_OPEN`). New items add to the open balance, so the single close path `close_table_session_tx` refuses (`GF_OPEN_BALANCE`) until they are paid; the checkout offers "Asztal lezárása" only at open = 0. A refund that leaves no completed payment sets the session back to `open`. Refunds only while the session is `open`/`paying`.
+- **D7 Refund reason** is a fixed code (no free text): `wrong_method`, `wrong_amount`, `guest_request`, `duplicate`, `other` (Rossz fizetési mód / Hibás összeg / Vendég kérte / Dupla rögzítés / Egyéb). Roles: admin, waiter.
+- **D8 Tip** is an integer 0–999 999 Ft; tip and cash rounding are outside the ÁFA-összesítő.
+- **D9 Tests location:** `tests/lib/money/*` (mirrors `src/`, CLAUDE.md §10) instead of the phase prompt's `tests/money/*`.
+- **D10 Handover lines.** An allocation that is an exact multiple of the unit price shows "q × name"; otherwise (equal split) "name (arányos rész)" with the amount.
+- **One definition of "paid".** `order_item_paid_huf(restaurant, item)` (Σ allocations of `completed` payments) is the only SQL definition; `void_order_item_tx`, `close_table_session_tx`, `create_payment_tx` and `session_item_balances` (used by the TypeScript reads) all go through it.
+- **One closing path.** `close_table_session_tx` replaced in 0006 with the same contract, now using the shared helper; the workspace button and the checkout's "Asztal lezárása" both use it.
+- **Lock order:** session → items (same as close: session → orders), so no deadlock cycle with void (item → order). Two concurrent payments for the same last open amount: one wins, the other gets `GF_OVERPAY` (tested).
+- **Idempotency:** same key on the same session returns the existing payment (`created: false`); same key on another session → `GF_IDEMPOTENCY_CONFLICT`. The modal creates the key at first confirm and reuses it on retry.
+- **Átültetés reminder:** the transfer dialog shows "Vidd át a QR-táblát." when QR ordering is on (4A UX gap).
+
+### Worked examples (`tests/lib/money/worked-examples.test.ts`)
+`roundHalfUp(n, d)`: q = floor(n/d), r = n − q·d → q+1 if 2r ≥ d else q. Fee = roundHalfUp(itemsGross × bp, 10 000); 10 % = 1 000 bp.
+
+**(a) Mixed 5 % / 27 %, 10 % fee, full table, card.** Lines: Gulyásleves 5 % 2 × 2 490 = 4 980; Rántott sertésszelet 5 % 1 × 4 290 = 4 290; Soproni 27 % 2 × 1 290 = 2 580; Unicum 27 % 1 × 1 645 = 1 645.
+1. Group gross: 5 % = 9 270; 27 % = 4 225; itemsGross = 13 495.
+2. Fee = roundHalfUp(13 495 000, 10 000): q 1 349, r 5 000, 2r = 10 000 ≥ 10 000 → 1 350.
+3. Fee allocation (denominator 13 495): 5 %: 1 350 × 9 270 = 12 514 500 → floor 927, remainder 4 635; 27 %: 1 350 × 4 225 = 5 703 750 → floor 422, remainder 8 860. Floors 1 349, 1 left → largest remainder (27 %) → 927 / 423.
+4. VAT: 5 %: gross 10 197; 1 019 700 / 105 → q 9 711, r 45 → net 9 711, ÁFA 486. 27 %: gross 4 648; 464 800 / 127 → q 3 659, r 107, 214 ≥ 127 → net 3 660, ÁFA 988.
+5. Bruttó 10 197 + 4 648 = 14 845 = 13 495 + 1 350. Card → Végösszeg 14 845 Ft.
+
+**(b) Equal split of 8 000 Ft across 3 payers.** A = 2 × 2 500 = 5 000 (5 %), B = 1 × 3 000 = 3 000 (27 %); T = 8 000, N = 3.
+1. Share floor(8 000/3) = 2 666; remainder 2 to the last payer → 2 666 / 2 666 / 2 668.
+2. Payer 1 (O = 8 000): A 13 330 000/8 000 → 1 666 r 2 000; B 7 998 000/8 000 → 999 r 6 000; 1 left → B → 1 666 / 1 000. Open after: A 3 334, B 2 000, O = 5 334.
+3. Payer 2 (O = 5 334 = 8 000 − 2 666 ✓): A 8 888 444/5 334 → 1 666 r 2 000; B 5 332 000/5 334 → 999 r 3 334; 1 left → B → 1 666 / 1 000. Open after: A 1 668, B 1 000, O = 2 668.
+4. Payer 3 (last): pays all open, A 1 668 + B 1 000 = 2 668. Lines settle exactly: A 5 000, B 3 000.
+5. Fee per payment: 267 / 267 / 267 = 801 (vs 800 for one full payment, D4). Payer 1 fee by rate: 5 % 444 822/2 666 → 166 r 2 266; 27 % 267 000/2 666 → 100 r 400; 1 left → 5 % → 167 / 100.
+
+**(c) Cash rounding of 12 343 Ft.** Items 11 221; fee roundHalfUp(11 221 000, 10 000) → q 1 122, r 1 000 → 1 122; payable 12 343.
+1. Last digit 3, base 12 340. Table by digit: 0→0, 1→−1, 2→−2, 3→+2, 4→+1, 5→0, 6→−1, 7→−2, 8→+2, 9→+1.
+2. rounding_huf = +2 → total 12 345 (= 11 221 + 1 122 + 0 + 2). Card/SZÉP: rounding 0, total 12 343.
+
+### Built
+- Migration `0006_payments.sql` (applied to dev): `money_round_half_up`, `order_item_paid_huf`, `session_item_balances`, `create or replace` of `void_order_item_tx`, `close_table_session_tx`, `create_order_tx` (D6), new `create_payment_tx`, `refund_payment_tx`; all security invoker, `search_path = public, pg_temp`, execute granted only to service_role; `payment_created` / `payment_refunded` events (amounts and method only).
+- `src/lib/money/calculator.ts` (largest remainder, fee allocation, VAT summary, cash rounding, equal split, itemized amount, `buildPaymentQuote`), `src/lib/validation/payments.ts`, `src/lib/services/payments.ts`, `src/lib/actions/payments.ts`, `src/lib/auth/with-staff-actor.ts` (shared waiter/admin action wrapper).
+- UI: `waiter-checkout.tsx` (Teljes asztal / Tételenkénti fizetés / Egyenlő osztás, fee "Elengedés", Borravaló, Készpénz / Bankkártya / SZÉP-kártya, Kerekítés, "Fizetés rögzítése · X Ft", "Következő fizetés", "Asztal lezárása" at 0), `waiter-payments.tsx` (Fizetések list, Átadólap link, Visszatérítés dialog), handover page `/r/[slug]/staff/waiter/payments/[paymentId]` with `handover-sheet.tsx` (ÁFA-összesítő, verbatim footer, 80 mm print via `[data-print-sheet]`), workspace paid/open amounts and per-line "még X Ft".
+- Tests: calculator (incl. seeded property loops), worked examples, `tests/db/payment-rpcs.test.ts` (incl. concurrency, refunds, void-after-payment, close, D6 paying-session cases), service/action tests, validation, `tests/security/ntak-string.test.ts` (greps all of `src/`: "NTAK" only in the footer, verbatim), anon lockdown extended with the new RPCs, `tests/design/encoding.test.ts` (fails on mojibake under `src/`: Latin-1/Windows-1252 and Windows-1250 lead sequences such as "Ã", "Å", "Â", "â€", "Ă", "Ĺ", plus U+FFFD and BOMs; a repo-wide scan before commit found no hits). Full suite: 654 passed.
+- Process rule: files are edited only with the editor tools, never through PowerShell text pipelines (a `Set-Content` round-trip garbled two waiter components during development; fixed before commit).
+
+### Deviations from CLAUDE.md
+- None. (D9: tests under `tests/lib/money/` follow §10/§11; the phase prompt said `tests/money/`.)
+
+### Migrations added
+- `0006_payments.sql`.
+
+### Known limitations / TODO for later phases
+- Fee is per payment, so split payments may total ±1 Ft per payer vs a single payment (D4).
+- Equal split progress lives in the open modal's React state; closing the modal mid-split means restarting the split (the remaining amount is always correct, the server re-checks).
+- Print layout verified via CSS rules, not a physical printer.
+- Browser verification left demo data: Asztal 2 was paid (cash 3 620, refunded; then 2 × 4 719 by card in an equal split) and closed.
+
+### How to verify manually
+1. `npm run db:migrate` → "Nothing to apply".
+2. Waiter PIN 2222 on korzo-bisztro → open a table, add items → "Fizetés · X Ft".
+3. Tételenkénti fizetés, 1 × Gulyásleves, Készpénz → Felszolgálási díj 10 %, Kerekítés line, "Fizetés rögzítése · X Ft" → table becomes "Fizetés folyamatban".
+4. "Pénztári átadólap" → lines, ÁFA-összesítő, footer; "Nyomtatás" prints only the 80 mm sheet.
+5. Fizetések → Visszatérítés with a reason → payment struck through, balance restored, status back to "Nyitott".
+6. Egyenlő osztás, all lines, 2 payers, Bankkártya → two payments → open 0 → "Asztal lezárása" closes the table.
+7. While paying, "Új tétel felvétele" still works; closing is refused until the new items are paid.
+8. QR on → Átültetés dialog shows "Vidd át a QR-táblát."

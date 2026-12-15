@@ -1,4 +1,5 @@
 import type { Course, MenuAvailability } from "@/lib/guest/types";
+import type { PaymentMethod, PaymentQuote, VatGroup } from "@/lib/money/calculator";
 import type { KdsStation } from "@/lib/realtime/topics";
 import type { ServiceCallReason } from "@/lib/validation/guest";
 
@@ -85,6 +86,9 @@ export interface WorkspaceItem {
   quantity: number;
   cancelledQuantity: number;
   lineTotalHuf: number;
+  /** Line total minus completed payment allocations (0 for pending orders). */
+  openHuf: number;
+  unitPriceHuf: number;
   modifiers: string[];
   note: string | null;
   course: Course;
@@ -108,7 +112,52 @@ export interface WaiterWorkspace {
   pendingOrders: { orderId: string; ticketNo: number }[];
   /** A starter of a live order is not yet served (coursing toggle, §5.3). */
   hasPendingStarter: boolean;
+  /** Unpaid amount of active orders (CLAUDE.md §4 open_huf, summed). */
+  openHuf: number;
+  /** Paid by completed payments. */
+  paidHuf: number;
+  payments: WorkspacePayment[];
 }
+
+export interface WorkspacePayment {
+  id: string;
+  method: PaymentMethod;
+  status: "completed" | "refunded";
+  totalHuf: number;
+  createdAt: string;
+  refundReason: RefundReason | null;
+}
+
+/** Data of one "Pénztári átadólap" (handover sheet). */
+export interface HandoverData {
+  paymentId: string;
+  restaurantName: string;
+  timezone: string;
+  tableLabel: string;
+  createdAt: string;
+  method: PaymentMethod;
+  status: "completed" | "refunded";
+  lines: HandoverLine[];
+  itemsGrossHuf: number;
+  serviceFeeHuf: number;
+  serviceFeeWaived: boolean;
+  tipHuf: number;
+  roundingHuf: number;
+  totalHuf: number;
+  vat: VatGroup[];
+}
+
+export interface HandoverLine {
+  nameHu: string;
+  /** Whole pieces paid, or null for a proportional part (equal split). */
+  quantity: number | null;
+  unitPriceHuf: number;
+  vatRate: number;
+  amountHuf: number;
+}
+
+export const REFUND_REASONS = ["wrong_method", "wrong_amount", "guest_request", "duplicate", "other"] as const;
+export type RefundReason = (typeof REFUND_REASONS)[number];
 
 export interface WaiterSnapshot {
   board: WaiterBoard;
@@ -138,6 +187,12 @@ export type WaiterActionCode =
   | "item_unavailable"
   | "option_unavailable"
   | "invalid_selection"
+  | "nothing_to_pay"
+  | "split_stale"
+  | "overpay"
+  | "payment_mismatch"
+  | "already_refunded"
+  | "idempotency_conflict"
   | "unexpected";
 
 export type WaiterFailure = { ok: false; code: WaiterActionCode };
@@ -151,6 +206,11 @@ export type CloseResult = { ok: true; qrOrderingEnabled: boolean } | WaiterFailu
 export type ServedResult = { ok: true; version: number; itemStatus: string } | WaiterFailure;
 export type SimpleResult = { ok: true } | WaiterFailure;
 export type WaiterOrderResult = { ok: true; ticketNo: number; created: boolean } | WaiterFailure;
+export type QuoteActionResult = { ok: true; quote: PaymentQuote } | WaiterFailure;
+export type PaymentResult =
+  | { ok: true; paymentId: string; created: boolean; totalHuf: number; sessionOpenHuf: number }
+  | WaiterFailure;
+export type RefundResult = { ok: true; sessionOpenHuf: number; sessionStatus: "open" | "paying" } | WaiterFailure;
 
 export interface PosData {
   /** Menu item ids ordered most often in the last 14 days (at most 8). */

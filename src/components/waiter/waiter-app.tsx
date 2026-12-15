@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { LiveStatus } from "@/components/ui/live-status";
 import { Toaster } from "@/components/ui/sonner";
+import { CheckoutDialog } from "@/components/waiter/waiter-checkout";
 import { CloseTableDialog, OpenTableDialog, RejectOrderDialog, TransferDialog } from "@/components/waiter/waiter-dialogs";
+import { PaymentsList, RefundDialog } from "@/components/waiter/waiter-payments";
 import { NotificationDrawer, NotificationStrip } from "@/components/waiter/waiter-notifications";
 import { WaiterPosSheet } from "@/components/waiter/waiter-pos-sheet";
 import { TableGrid } from "@/components/waiter/waiter-table-grid";
@@ -22,6 +24,7 @@ import {
   setServedAction,
   transferTableAction,
 } from "@/lib/actions/waiter";
+import { refundPaymentAction } from "@/lib/actions/payments";
 import type { GuestMenu } from "@/lib/guest/types";
 import { hu } from "@/lib/i18n/hu";
 import { useChime } from "@/lib/kds/use-chime";
@@ -29,12 +32,14 @@ import { useNow } from "@/lib/kds/use-now";
 import { useLiveSync } from "@/lib/realtime/use-live-sync";
 import { ALL_ZONES, createNotificationTracker, notificationCounts, notificationKeys } from "@/lib/waiter/board";
 import type {
+  RefundReason,
   RejectReason,
   WaiterActionCode,
   WaiterFailure,
   WaiterSnapshot,
   WaiterTable,
   WorkspaceItem,
+  WorkspacePayment,
 } from "@/lib/waiter/types";
 
 const t = hu.waiter;
@@ -50,6 +55,11 @@ const REFETCH_CODES: ReadonlySet<WaiterActionCode> = new Set([
   "pending_orders",
   "stale",
   "invalid_transition",
+  "nothing_to_pay",
+  "overpay",
+  "payment_mismatch",
+  "already_refunded",
+  "open_balance",
 ]);
 
 type Dialog =
@@ -57,6 +67,8 @@ type Dialog =
   | { kind: "reject"; orderId: string; ticketNo: number }
   | { kind: "transfer" }
   | { kind: "close" }
+  | { kind: "pay" }
+  | { kind: "refund"; payment: WorkspacePayment }
   | null;
 
 export function WaiterApp({
@@ -297,6 +309,24 @@ export function WaiterApp({
     void refetch();
   }, [run, slug, workspace, refetch, select]);
 
+  const refund = useCallback(
+    async (paymentId: string, reason: RefundReason) => {
+      const result = await run(() => refundPaymentAction(slug, { paymentId, reason }));
+      setDialog(null);
+      if (result) toast.success(t.payments.refundDone);
+      void refetch();
+    },
+    [run, slug, refetch],
+  );
+
+  const onPaid = useCallback(
+    (message: string) => {
+      toast.success(message);
+      void refetch();
+    },
+    [refetch],
+  );
+
   const onTable = useCallback(
     (table: WaiterTable) => {
       if (table.session) select(table.session.id);
@@ -371,6 +401,17 @@ export function WaiterApp({
             onTransfer={() => setDialog({ kind: "transfer" })}
             onClose={() => setDialog({ kind: "close" })}
             onNewItem={() => setPosOpen(true)}
+            onPay={() => setDialog({ kind: "pay" })}
+            payments={
+              workspace && (
+                <PaymentsList
+                  slug={slug}
+                  payments={workspace.payments}
+                  busy={busy}
+                  onRefund={(payment) => setDialog({ kind: "refund", payment })}
+                />
+              )
+            }
           />
         </section>
       </div>
@@ -421,6 +462,26 @@ export function WaiterApp({
           busy={busy}
           onCancel={() => setDialog(null)}
           onConfirm={() => void close()}
+        />
+      )}
+
+      {dialog?.kind === "pay" && workspace && (
+        <CheckoutDialog
+          key={`checkout-${workspace.sessionId}`}
+          slug={slug}
+          workspace={workspace}
+          onDismiss={() => setDialog(null)}
+          onPaid={onPaid}
+          onCloseTable={() => setDialog({ kind: "close" })}
+          onUnauthorized={goToLogin}
+        />
+      )}
+      {dialog?.kind === "refund" && (
+        <RefundDialog
+          payment={dialog.payment}
+          busy={busy}
+          onCancel={() => setDialog(null)}
+          onSubmit={(reason) => void refund(dialog.payment.id, reason)}
         />
       )}
 

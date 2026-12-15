@@ -45,6 +45,8 @@ function item(patch: Partial<WorkspaceItem>): WorkspaceItem {
     quantity: 1,
     cancelledQuantity: 0,
     lineTotalHuf: 100,
+    openHuf: 100,
+    unitPriceHuf: 100,
     modifiers: [],
     note: null,
     course: "main",

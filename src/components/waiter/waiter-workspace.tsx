@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowLeft, Eye, EyeOff, Plus } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, Banknote, Eye, EyeOff, Plus } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,6 +48,8 @@ export function TableWorkspace({
   onTransfer,
   onClose,
   onNewItem,
+  onPay,
+  payments,
 }: {
   workspace: WaiterWorkspace | null;
   selected: boolean;
@@ -63,6 +65,9 @@ export function TableWorkspace({
   onTransfer: () => void;
   onClose: () => void;
   onNewItem: () => void;
+  onPay: () => void;
+  /** "Fizetések" list, rendered between the items and the action buttons. */
+  payments?: ReactNode;
 }) {
   const [pinVisible, setPinVisible] = useState(false);
 
@@ -117,6 +122,18 @@ export function TableWorkspace({
             <dt className="text-muted-foreground">{t.workspace.total}</dt>
             <dd className="font-semibold tabular-nums">{formatHuf(workspace.totalHuf)}</dd>
           </div>
+          {workspace.paidHuf > 0 && (
+            <>
+              <div>
+                <dt className="text-muted-foreground">{t.workspace.paidAmount}</dt>
+                <dd className="tabular-nums">{formatHuf(workspace.paidHuf)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t.workspace.openAmount}</dt>
+                <dd className="font-semibold tabular-nums">{formatHuf(workspace.openHuf)}</dd>
+              </div>
+            </>
+          )}
         </dl>
 
         <div className="flex items-center justify-between gap-3">
@@ -225,7 +242,14 @@ export function TableWorkspace({
                           {t.workspace.served}
                         </Button>
                       ) : (
-                        <span className="text-sm tabular-nums">{formatHuf(item.lineTotalHuf)}</span>
+                        <span className="flex flex-col items-end text-sm tabular-nums">
+                          {formatHuf(item.lineTotalHuf)}
+                          {workspace.paidHuf > 0 && item.openHuf > 0 && item.openHuf < item.lineTotalHuf && (
+                            <span className="text-xs text-muted-foreground">
+                              {t.workspace.lineOpen(formatHuf(item.openHuf))}
+                            </span>
+                          )}
+                        </span>
                       )}
                     </li>
                   );
@@ -236,10 +260,16 @@ export function TableWorkspace({
         )}
       </div>
 
+      {payments}
+
       <div className="flex flex-col gap-2 p-4">
-        <Button className="h-12 text-base" disabled={busy || workspace.status !== "open"} onClick={onNewItem}>
+        <Button className="h-12 text-base" disabled={busy} onClick={onNewItem}>
           <Plus strokeWidth={1.5} aria-hidden />
           {t.workspace.newItem}
+        </Button>
+        <Button variant="outline" className="h-12 text-base" disabled={busy || workspace.openHuf === 0} onClick={onPay}>
+          <Banknote strokeWidth={1.5} aria-hidden />
+          {workspace.openHuf > 0 ? t.workspace.payAmount(formatHuf(workspace.openHuf)) : t.workspace.pay}
         </Button>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-11" disabled={busy} onClick={onTransfer}>
@@ -249,14 +279,6 @@ export function TableWorkspace({
             {t.workspace.close}
           </Button>
         </div>
-        <span title={t.workspace.payNextPhase} className="block">
-          <Button variant="outline" className="h-11 w-full" disabled aria-describedby="pay-next-phase">
-            {t.workspace.pay}
-          </Button>
-          <span id="pay-next-phase" className="mt-1 block text-center text-xs text-muted-foreground">
-            {t.workspace.payNextPhase}
-          </span>
-        </span>
       </div>
     </div>
   );

@@ -11,6 +11,16 @@ import { REJECT_REASONS, type RejectReason, type WaiterTable, type WaiterWorkspa
 
 const t = hu.waiter;
 
+/** Amber reminder about the portable QR board (CLAUDE.md §3.5). */
+function QrBoardReminder({ text }: { text: string }) {
+  return (
+    <p className="flex items-center gap-2 rounded-md border border-warning bg-warning-tint px-3 py-2 text-sm font-medium text-warning">
+      <QrCode strokeWidth={1.5} className="size-4 shrink-0" aria-hidden />
+      {text}
+    </p>
+  );
+}
+
 function closeHandler(busy: boolean, onCancel: () => void) {
   return (open: boolean) => {
     if (!open && !busy) onCancel();
@@ -148,6 +158,7 @@ export function TransferDialog({
           <DialogTitle>{t.transfer.title(workspace.tableLabel)}</DialogTitle>
           <DialogDescription>{t.transfer.description}</DialogDescription>
         </DialogHeader>
+        {workspace.qrOrderingEnabled && <QrBoardReminder text={t.transfer.qrDialogReminder} />}
         {free.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.transfer.none}</p>
         ) : (
@@ -197,12 +208,7 @@ export function CloseTableDialog({
           <DialogTitle>{t.closeDialog.title(workspace.tableLabel)}</DialogTitle>
           <DialogDescription>{t.closeDialog.description}</DialogDescription>
         </DialogHeader>
-        {workspace.qrOrderingEnabled && (
-          <p className="flex items-center gap-2 rounded-md border border-warning bg-warning-tint px-3 py-2 text-sm font-medium text-warning">
-            <QrCode strokeWidth={1.5} className="size-4 shrink-0" aria-hidden />
-            {t.closeDialog.qrReminder}
-          </p>
-        )}
+        {workspace.qrOrderingEnabled && <QrBoardReminder text={t.closeDialog.qrReminder} />}
         <DialogFooter>
           <Button variant="outline" className="h-11" disabled={busy} onClick={onCancel}>
             {t.closeDialog.cancel}

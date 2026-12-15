@@ -9,6 +9,7 @@ import { transitionItem } from "@/lib/services/kds";
 import { getMenuAvailability } from "@/lib/services/menu";
 import { callCreateOrderTx, orderSyncTopics, type CreateOrderTxResult } from "@/lib/services/orders";
 import { GfError, gfCodeOf } from "@/lib/services/errors";
+import { listSessionPayments, loadSessionBalances } from "@/lib/services/payments";
 import { getAdminClient } from "@/lib/supabase/admin";
 import type { OrderInput, ServiceCallReason } from "@/lib/validation/guest";
 import { heldCourses, zonesOf } from "@/lib/waiter/board";
@@ -309,10 +310,16 @@ export async function getWaiterWorkspace(
   if (!data) return null;
   const session = data as unknown as SessionRow & { tables: { number: number; label: string | null } };
 
-  const live = await loadLive(restaurantId, [session.id]);
+  const [live, balances, payments] = await Promise.all([
+    loadLive(restaurantId, [session.id]),
+    loadSessionBalances(restaurantId, session.id),
+    listSessionPayments(restaurantId, session.id),
+  ]);
   const orderById = new Map(live.orders.map((order) => [order.id, order]));
   const items: WorkspaceItem[] = [];
   let totalHuf = 0;
+  let openHuf = 0;
+  let paidHuf = 0;
   let hasPendingStarter = false;
   for (const item of live.items) {
     const order = orderById.get(item.order_id);
@@ -320,6 +327,11 @@ export async function getWaiterWorkspace(
     totalHuf += lineTotal(item);
     if (item.course === "starter" && order.status !== "completed" && !["served", "cancelled"].includes(item.item_status)) {
       hasPendingStarter = true;
+    }
+    const balance = balances.get(item.id);
+    if (balance) {
+      openHuf += balance.openHuf;
+      paidHuf += balance.paidHuf;
     }
     items.push({
       id: item.id,
@@ -330,6 +342,8 @@ export async function getWaiterWorkspace(
       quantity: item.item_status === "cancelled" ? item.quantity : activeQty(item),
       cancelledQuantity: item.cancelled_quantity,
       lineTotalHuf: lineTotal(item),
+      openHuf: balance?.openHuf ?? 0,
+      unitPriceHuf: item.unit_price_huf,
       modifiers: (item.modifiers_snapshot ?? []).map((modifier) => modifier.label_hu ?? "").filter(Boolean),
       note: item.note,
       course: item.course,
@@ -354,6 +368,9 @@ export async function getWaiterWorkspace(
       .filter((order) => order.status === "pending_approval")
       .map((order) => ({ orderId: order.id, ticketNo: order.ticket_no })),
     hasPendingStarter,
+    openHuf,
+    paidHuf,
+    payments,
   };
 }
 

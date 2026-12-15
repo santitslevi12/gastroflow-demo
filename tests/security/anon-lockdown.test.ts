@@ -74,6 +74,11 @@ describe("catalog discovery", () => {
       "transfer_table_tx",
       "resolve_service_call_tx",
       "close_table_session_tx",
+      "money_round_half_up",
+      "order_item_paid_huf",
+      "session_item_balances",
+      "create_payment_tx",
+      "refund_payment_tx",
     ]) {
       expect(functions).toContain(fn);
     }
@@ -253,6 +258,39 @@ describe("publishable key vs RPCs", () => {
       expect(data).toBeNull();
     }
     const rows = await sql`select 1 from public.table_sessions where table_id = ${tableId}`;
+    expect(rows.length).toBe(0);
+  });
+
+  it("cannot call the payment RPCs with plausible arguments (no payment is written)", async () => {
+    const restaurantId = randomUUID();
+    const staffId = randomUUID();
+    const sessionId = randomUUID();
+    const calls = [
+      anon.rpc("money_round_half_up", { p_numerator: 5, p_denominator: 2 }),
+      anon.rpc("order_item_paid_huf", { p_restaurant_id: restaurantId, p_item_id: randomUUID() }),
+      anon.rpc("session_item_balances", { p_restaurant_id: restaurantId, p_table_session_id: sessionId }),
+      anon.rpc("create_payment_tx", {
+        p_restaurant_id: restaurantId,
+        p_staff_id: staffId,
+        p_table_session_id: sessionId,
+        p_method: "card",
+        p_idempotency_key: randomUUID(),
+        p_allocations: [{ order_item_id: randomUUID(), amount_huf: 1000 }],
+        p_items_gross_huf: 1000,
+        p_service_fee_huf: 0,
+        p_service_fee_waived: false,
+        p_tip_huf: 0,
+        p_rounding_huf: 0,
+        p_total_huf: 1000,
+        p_vat_breakdown: [],
+      }),
+      anon.rpc("refund_payment_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_payment_id: randomUUID(), p_reason: "other" }),
+    ];
+    for (const { data, error } of await Promise.all(calls)) {
+      expect(error).not.toBeNull();
+      expect(data).toBeNull();
+    }
+    const rows = await sql`select 1 from public.payments where table_session_id = ${sessionId}`;
     expect(rows.length).toBe(0);
   });
 
