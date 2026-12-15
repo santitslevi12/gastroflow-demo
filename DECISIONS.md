@@ -428,3 +428,62 @@ Open questions, resolved as approved:
 9. "Rendelésenként", then reload → the view is kept. Print icon on a ticket → print preview shows only the 80 mm ticket.
 10. Log out, PIN 4444 → "Pultos kijelző" shows drinks only. Turn on "Hang bekapcsolása", order a drink from another device and approve it with the script → chime and a 2 s highlight.
 11. Optional, to confirm the script refuses non-demo tenants: `update restaurants set is_demo = false where slug = 'korzo-bisztro';` → `npm run dev:approve-pending` exits with "is not a demo restaurant … Refusing." Set `is_demo` back to true afterwards.
+
+## Phase 4A — 2026-12-14
+
+### Plan (written before implementation; the user was away, so no approval round)
+Overrides from the user: no plan-approval wait; `approve_order_tx` resets `fired_at` (Phase 2 TODO); "Főétel indulhat" / "Desszert indulhat" become the session/course overload of `fire_course_tx` (Phase 3 plan); nothing is committed.
+
+- **Migration `0005_waiter.sql`** (all `security invoker`, `search_path = public, pg_temp`, EXECUTE only for `service_role`, each writes `order_events`):
+  - `open_table_session_tx(restaurant, staff, table, qr_ordering_enabled, session_pin)`;
+  - `set_qr_ordering_tx(restaurant, staff, session, enabled)`;
+  - `approve_order_tx(restaurant, staff, order)` (resets `fired_at` of already-fired items to the approval time);
+  - `reject_order_tx(restaurant, staff, order, reason)`;
+  - `fire_course_tx(restaurant, staff, session, course)` overload (main/dessert);
+  - `transfer_table_tx(restaurant, staff, session, to_table)`;
+  - `resolve_service_call_tx(restaurant, staff, call)`;
+  - `close_table_session_tx(restaurant, staff, session)` (see open question 8).
+- **Services** `src/lib/services/waiter.ts` (board + table workspace snapshot, every action, pings after commit), waiter order submit via `create_order_tx` (source `waiter`).
+- **Glue:** Server Actions `src/lib/actions/waiter.ts` (`requireStaffForAction` with waiter roles, Zod `.strict()`), GET `/r/[slug]/staff/waiter/live[?session=<id>]`.
+- **UI** `src/components/waiter/*` (Utilitarian): notification strip + drawer, zone filter + table grid, "Asztal nyitása" dialog, table workspace, "Átültetés" dialog, reject dialog, close dialog, POS picker sheet reusing the guest item sheet in a staff variant, disabled "Fizetés" ("Következő fázis").
+- **Pure helpers** `src/lib/waiter/*` (table state, notifications, session PIN generator) with unit tests.
+- **Tests:** RPC integration tests, service tests (board, waiter order idempotency, pings, guards), pure tests, anon lockdown extended.
+
+### Open questions (resolved by the safer/simpler option, per CLAUDE.md §0)
+1. **Opening an already open table** returns the existing session (`created: false`) and changes nothing (QR flag untouched); the UI says "Az asztal már nyitva van." The table row is locked `FOR UPDATE`, and the partial unique index remains the final guard.
+2. **Session PIN:** 4 digits from Node's CSPRNG (`crypto.randomInt`), trivial PINs (`0000`, `1234`, …) re-drawn; the RPC re-validates the format. Generated in both ordering modes; the workspace shows it only in `pin_required` mode.
+3. **Reject reason** is a fixed code (no free text, so no personal data in events): `guest_request`, `out_of_stock`, `wrong_table`, `duplicate`, `other`. A rejected order's items are also set `cancelled` (`cancelled_quantity = quantity`), so every derived amount (`active_qty`, `open_huf`) is 0 without special cases; the guest still sees "Elutasítva" because order state wins.
+4. **Approve** works in `open` and `paying` sessions, does not re-check availability (the kitchen can still void with "Készlethiány"), and a second approve/reject of the same order fails with `GF_ORDER_NOT_PENDING` (the UI reloads).
+5. **Course firing** (`main` / `dessert`) is for waiter + admin only and fires the held items of that course in `active` orders of that one session; held items of pending orders stay held. No held item → `GF_NOT_HELD`.
+6. **Transfer** only to an active table of the same restaurant with no open/paying session. Open service calls move with the session. The QR flag is kept; when it is on, the UI reminds the waiter to take the new table's board.
+7. **Resolving a service call** gets its own small RPC (`resolve_service_call_tx`) so the update and its `order_events` row are atomic (the phase prompt asks for events on every action).
+8. **Closing a table** (`close_table_session_tx`) is listed for Phase 4B, but the 4A prompt needs the "Vidd vissza a QR-táblát" reminder and waiters must be able to free a table opened by mistake. Built now in its general form: refuses while any order is `pending_approval` (`GF_PENDING_ORDERS`) or any item has `open_huf > 0` counting completed payment allocations (`GF_OPEN_BALANCE`); completes active orders; the existing trigger deletes guest sessions. Phase 4B reuses it unchanged or replaces it in a new migration.
+9. **POS "recent/popular"** = "Gyakori": the 8 most ordered menu items of the last 14 days (hidden when there is no history).
+10. **Table state priority** (one badge per tile): Hívás > Jóváhagyásra vár > Kész tétel > Fizetés folyamatban > Nyitott > Szabad; a QR icon marks tables with a board out.
+
+### Built
+- Migration `0005_waiter.sql` (applied to dev): `open_table_session_tx`, `set_qr_ordering_tx`, `waiter_lock_pending_order` (shared lock helper), `approve_order_tx` (resets `fired_at` to approval time), `reject_order_tx`, `fire_course_tx(session, course)` overload, `transfer_table_tx`, `resolve_service_call_tx`, `close_table_session_tx`. All write `order_events`; lock order sessions → items → orders.
+- `src/lib/services/waiter.ts` (board, workspace, popular items, every action + pings after commit), `src/lib/auth/session-pin.ts`, `src/lib/actions/waiter.ts`, `src/lib/validation/waiter.ts`, `src/lib/waiter/{types,board,pos,live-response}.ts`, GET `/r/[slug]/staff/waiter/live[?session=]`.
+- UI `src/components/waiter/*`: notification strip + drawer (Intézve / Jóváhagyás / Elutasítás / Felszolgálva with 5 s undo), optional chime, zone filter + table grid (state badge, QR icon, running total, elapsed time), "Asztal nyitása" greeting dialog, table workspace (QR switch, PIN tap-to-show in `pin_required`, items by course, fire buttons, Átültetés, Asztal lezárása with "Vidd vissza a QR-táblát", disabled "Fizetés" / "Következő fázis"), POS sheet (Gyakori + category chips + accent-insensitive search; item without modifiers = one tap; guest item sheet reused with `surface-staff`).
+- Tests: `tests/db/waiter-rpcs.test.ts` (29), `tests/lib/services/waiter.test.ts` (12, incl. Server Action guards with mocked cookies), `tests/lib/waiter/*` (pure + schemas), anon lockdown and static boundaries extended. Full suite: 563 passed.
+
+### Deviations from CLAUDE.md
+- None. `close_table_session_tx` built one phase early (open question 8); `resolve_service_call_tx` is an extra RPC (open question 7).
+
+### Migrations added
+- `0005_waiter.sql`.
+
+### Known limitations / TODO for later phases
+- Phase 4B: payments; `close_table_session_tx` already counts completed allocations, so 4B can reuse it. Until then only tables without unpaid items (empty or fully voided) can be closed.
+- Approval does not re-check availability (open question 4).
+- Browser verification ran against another session's dev server on :3000 (same folder) and left demo data: Asztal 2 open with order #7 (Gulyásleves, Rántott sertésszelet held).
+
+### How to verify manually
+1. `npm run db:migrate` → "Nothing to apply"; `npm run db:seed`.
+2. `/r/korzo-bisztro/staff/login`, PIN 2222 → waiter board. Tap a free table → "Pincér veszi fel" / "QR-tábla kiadva".
+3. "Új tétel felvétele" → tap Gulyásleves (one tap) → "Rendelés rögzítése" → KDS (PIN 3333) shows it; a main stays "Várakoztatva" until "Főétel indulhat".
+4. Guest order on the Table 1 URL → strip shows "Jóváhagyás · 1" → approve (KDS timer starts at 00:00) or reject with a reason (guest sees "Elutasítva").
+5. Kitchen marks an item Kész → "Kész · N" → "Felszolgálva", then "Visszavonás" within 5 s.
+6. Átültetés to a free table; occupied tables are not offered and are refused server-side.
+7. QR switch off → the guest phone falls back to browse-only within 15 s.
+8. Phone width (375 px): grid and workspace switch views with "Vissza az asztalokhoz".

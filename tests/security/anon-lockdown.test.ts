@@ -65,6 +65,18 @@ describe("catalog discovery", () => {
     expect(functions).toContain("transition_item_status_tx");
     expect(functions).toContain("void_order_item_tx");
     expect(functions).toContain("fire_course_tx");
+    for (const fn of [
+      "open_table_session_tx",
+      "set_qr_ordering_tx",
+      "waiter_lock_pending_order",
+      "approve_order_tx",
+      "reject_order_tx",
+      "transfer_table_tx",
+      "resolve_service_call_tx",
+      "close_table_session_tx",
+    ]) {
+      expect(functions).toContain(fn);
+    }
   });
 });
 
@@ -211,6 +223,37 @@ describe("publishable key vs RPCs", () => {
       expect(error).not.toBeNull();
       expect(data).toBeNull();
     }
+  });
+
+  it("cannot call the waiter RPCs with plausible arguments (no session is opened)", async () => {
+    const restaurantId = randomUUID();
+    const tableId = randomUUID();
+    const staffId = randomUUID();
+    const sessionId = randomUUID();
+    const orderId = randomUUID();
+    const calls = [
+      anon.rpc("open_table_session_tx", {
+        p_restaurant_id: restaurantId,
+        p_staff_id: staffId,
+        p_table_id: tableId,
+        p_qr_ordering_enabled: true,
+        p_session_pin: "5917",
+      }),
+      anon.rpc("set_qr_ordering_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_table_session_id: sessionId, p_enabled: true }),
+      anon.rpc("waiter_lock_pending_order", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_order_id: orderId }),
+      anon.rpc("approve_order_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_order_id: orderId }),
+      anon.rpc("reject_order_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_order_id: orderId, p_reason: "other" }),
+      anon.rpc("fire_course_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_table_session_id: sessionId, p_course: "main" }),
+      anon.rpc("transfer_table_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_table_session_id: sessionId, p_to_table_id: tableId }),
+      anon.rpc("resolve_service_call_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_service_call_id: randomUUID() }),
+      anon.rpc("close_table_session_tx", { p_restaurant_id: restaurantId, p_staff_id: staffId, p_table_session_id: sessionId }),
+    ];
+    for (const { data, error } of await Promise.all(calls)) {
+      expect(error).not.toBeNull();
+      expect(data).toBeNull();
+    }
+    const rows = await sql`select 1 from public.table_sessions where table_id = ${tableId}`;
+    expect(rows.length).toBe(0);
   });
 
   it.each(functions)("cannot call public.%s", async (fn) => {

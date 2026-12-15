@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { StaffShell } from "@/components/staff/staff-shell";
+import { WaiterPage as WaiterSurface } from "@/components/waiter/waiter-page";
 import { requireStaff } from "@/lib/auth/guards";
 import { SURFACE_ROLES } from "@/lib/auth/roles";
 import { hu } from "@/lib/i18n/hu";
@@ -12,5 +12,5 @@ export const metadata: Metadata = {
 export default async function WaiterPage({ params }: PageProps<"/r/[slug]/staff/waiter">) {
   const { slug } = await params;
   const identity = await requireStaff({ slug, roles: SURFACE_ROLES.waiter });
-  return <StaffShell identity={identity} surface="waiter" />;
+  return <WaiterSurface identity={identity} />;
 }

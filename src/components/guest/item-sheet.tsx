@@ -20,7 +20,10 @@ export interface NewCartLine {
   note: string | null;
 }
 
-/** Item bottom sheet: modifiers (min/max), live price, merged allergens, note, quantity. */
+/**
+ * Item bottom sheet: modifiers (min/max), live price, merged allergens, note,
+ * quantity. The waiter POS reuses it with `surfaceClassName="surface-staff"`.
+ */
 export function ItemSheet({
   item,
   onClose,
@@ -30,7 +33,9 @@ export function ItemSheet({
   blockedText,
   excluded,
   onAdd,
+  surfaceClassName = "surface-guest",
 }: {
+  surfaceClassName?: "surface-guest" | "surface-staff";
   item: GuestMenuItem | null;
   onClose: () => void;
   lang: GuestLang;
@@ -45,7 +50,10 @@ export function ItemSheet({
       <SheetContent
         side="bottom"
         closeLabel={t.close}
-        className="surface-guest mx-auto flex max-h-[92dvh] w-full max-w-[430px] flex-col gap-0 rounded-t-lg bg-surface p-0"
+        className={cn(
+          surfaceClassName,
+          "mx-auto flex max-h-[92dvh] w-full max-w-[430px] flex-col gap-0 rounded-t-lg bg-surface p-0",
+        )}
       >
         {item && (
           <ItemSheetBody

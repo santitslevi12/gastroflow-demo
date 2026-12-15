@@ -55,12 +55,16 @@ describe("server-only modules", () => {
       file.path === "src/lib/supabase/admin.ts" ||
       file.path === "src/lib/realtime/emit.ts" ||
       file.path === "src/lib/kds/live-response.ts" ||
+      file.path === "src/lib/waiter/live-response.ts" ||
       file.path.startsWith("src/lib/services/") ||
       file.path.startsWith("src/lib/auth/"),
   );
 
-  it("includes admin.ts", () => {
-    expect(serverOnly.map((file) => file.path)).toContain("src/lib/supabase/admin.ts");
+  it("includes admin.ts and both live-response modules", () => {
+    const paths = serverOnly.map((file) => file.path);
+    expect(paths).toContain("src/lib/supabase/admin.ts");
+    expect(paths).toContain("src/lib/kds/live-response.ts");
+    expect(paths).toContain("src/lib/waiter/live-response.ts");
   });
 
   it.each(serverOnly.map((file) => [file.path, file] as const))("%s starts with import 'server-only'", (_path, file) => {
@@ -79,7 +83,7 @@ describe("server-only modules", () => {
     const offenders = files
       .filter((file) => /^\s*["']use client["']/m.test(file.content))
       .filter((file) =>
-        /@\/lib\/(supabase\/admin|services|auth)\b|@\/lib\/realtime\/emit\b|@\/lib\/kds\/live-response\b/.test(
+        /@\/lib\/(supabase\/admin|services|auth)\b|@\/lib\/realtime\/emit\b|@\/lib\/(kds|waiter)\/live-response\b/.test(
           file.content,
         ),
       )
